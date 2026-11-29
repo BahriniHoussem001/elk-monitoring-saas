@@ -1,0 +1,51 @@
+
+{
+  "index_patterns": ["logs-*"],
+  "priority": 200,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0
+    },
+    "mappings": {
+      "properties": {
+        "@timestamp": {
+          "type": "date"
+        },
+        "timestamp": {
+          "type": "date"
+        },
+        "level": {
+          "type": "keyword"
+        },
+        "service": {
+          "type": "keyword"
+        },
+        "endpoint": {
+          "type": "keyword"
+        },
+        "status_code": {
+          "type": "integer"
+        },
+        "response_time_ms": {
+          "type": "float"
+        },
+        "message": {
+          "type": "text"
+        },
+        "user_id": {
+          "type": "keyword"
+        },
+        "source_file": {
+          "type": "keyword"
+        },
+        "file_format": {
+          "type": "keyword"
+        },
+        "upload_id": {
+          "type": "keyword"
+        }
+      }
+    }
+  }
+}

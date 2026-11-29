@@ -1,0 +1,122 @@
+
+name: elk-monitoring-saas
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      xpack.ml.enabled: "false"
+      ES_JAVA_OPTS: "-Xms1g -Xmx1g"
+    mem_limit: 2g
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    networks:
+      - elk-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health > /dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
+    restart: unless-stopped
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.19.26
+    environment:
+      LS_JAVA_OPTS: "-Xms512m -Xmx512m"
+    mem_limit: 1g
+    volumes:
+      - ./logstash/config/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ./logstash/pipeline:/usr/share/logstash/pipeline:ro
+      - ./data/uploads:/usr/share/logstash/uploads:ro
+      - logstash-data:/usr/share/logstash/data
+
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - elk-network
+    restart: unless-stopped
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.19.26
+    environment:
+      ELASTICSEARCH_HOSTS: '["http://elasticsearch:9200"]'
+    mem_limit: 1g
+    ports:
+      - "127.0.0.1:5602:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - elk-network
+    restart: unless-stopped
+
+  mongodb:
+    image: mongo:7
+    mem_limit: 768m
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - elk-network
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    mem_limit: 256m
+    volumes:
+      - redis-data:/data
+    networks:
+      - elk-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  webapp:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    mem_limit: 384m
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+      MONGO_URI: mongodb://mongodb:27017/
+      REDIS_HOST: redis
+      UPLOAD_FOLDER: /app/uploads
+    volumes:
+      - ./data/uploads:/app/uploads
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - elk-network
+    restart: unless-stopped
+
+networks:
+  elk-network:
+    driver: bridge
+
+volumes:
+  es-data:
+  mongo-data:
+  redis-data:
+  logstash-data:
