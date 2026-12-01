@@ -1,21 +1,41 @@
 
-from flask import Blueprint, jsonify
+from flask_smorest import Blueprint
+from marshmallow import Schema, fields
 
-health_bp = Blueprint("health", __name__)
+health_bp = Blueprint(
+    "Health",
+    __name__,
+    description="Informations et état du backend"
+)
 
 
-@health_bp.get("/")
+class HomeResponseSchema(Schema):
+    application = fields.String()
+    message = fields.String()
+    status = fields.String()
+
+
+class HealthResponseSchema(Schema):
+    service = fields.String()
+    status = fields.String()
+
+
+@health_bp.route("/")
+@health_bp.response(200, HomeResponseSchema)
 def home():
-    return jsonify({
+    """Informations générales de l'application."""
+    return {
         "application": "ELK Monitoring SaaS",
         "message": "Backend Flask opérationnel",
         "status": "running"
-    })
+    }
 
 
-@health_bp.get("/health")
+@health_bp.route("/health")
+@health_bp.response(200, HealthResponseSchema)
 def health():
-    return jsonify({
-        "status": "healthy",
-        "service": "webapp"
-    }), 200
+    """Vérifier la disponibilité du backend Flask."""
+    return {
+        "service": "webapp",
+        "status": "healthy"
+    }
