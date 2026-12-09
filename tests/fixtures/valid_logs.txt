@@ -1,0 +1,3 @@
+2026-12-09T09:15:00Z | ERROR | auth-service | /login | 500 | 145.5 | user_12 | Authentication failed
+2026-12-09T09:16:00Z | INFO | payment-api | /payments | 200 | 82.3 | user_25 | Payment completed
+2026-12-09T09:17:00Z | WARNING | user-api | /users | 429 | 210.0 | user_18 | Too many requests

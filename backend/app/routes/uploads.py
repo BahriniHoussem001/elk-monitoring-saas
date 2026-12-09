@@ -149,11 +149,88 @@ def validate_file(uploaded_file):
 
                 records.append(record)
 
+        
         else:
-            records = [
-                line for line in text.splitlines()
-                if line.strip()
-            ]
+            # TXT : 8 champs séparés par |
+            records = []
+
+            allowed_levels = {
+                "INFO", "WARNING", "ERROR", "CRITICAL"
+            }
+
+            for line_number, line in enumerate(
+                text.splitlines(), start=1
+            ):
+                if not line.strip():
+                    continue
+
+                parts = [
+                    part.strip()
+                    for part in line.split("|", 7)
+                ]
+
+                if len(parts) != 8 or not all(parts):
+                    abort(
+                        400,
+                        message=(
+                            f"Ligne {line_number} : "
+                            "8 champs obligatoires attendus."
+                        )
+                    )
+
+                (
+                    timestamp,
+                    level,
+                    service,
+                    endpoint,
+                    status_code,
+                    response_time_ms,
+                    user_id,
+                    message,
+                ) = parts
+
+                if level not in allowed_levels:
+                    abort(
+                        400,
+                        message=f"Ligne {line_number} : niveau invalide."
+                    )
+
+                try:
+                    from datetime import datetime
+
+                    datetime.fromisoformat(
+                        timestamp.replace("Z", "+00:00")
+                    )
+
+                    code = int(status_code)
+                    response_time = float(response_time_ms)
+
+                    if not 100 <= code <= 599:
+                        raise ValueError()
+
+                    if not math.isfinite(response_time) or response_time < 0:
+                        raise ValueError()
+
+                except ValueError:
+                    abort(
+                        400,
+                        message=(
+                            f"Ligne {line_number} : "
+                            "date, code HTTP ou temps de réponse invalide."
+                        )
+                    )
+
+                records.append({
+                    "timestamp": timestamp,
+                    "level": level,
+                    "service": service,
+                    "endpoint": endpoint,
+                    "status_code": code,
+                    "response_time_ms": response_time,
+                    "user_id": user_id,
+                    "message": message,
+                })
+
 
     except (csv.Error, ValueError, TypeError, json.JSONDecodeError):
         abort(400, message="Structure du fichier invalide.")
@@ -218,11 +295,7 @@ def confirm_upload(args):
             message="Le fichier ne correspond pas à la prévisualisation."
         )
 
-    if result["format"] == "txt":
-        abort(
-            400,
-            message="Import TXT non disponible dans la pipeline actuelle."
-        )
+  
 
     upload_folder = current_app.config.get("UPLOAD_FOLDER")
 
