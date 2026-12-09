@@ -1,0 +1,400 @@
+
+import csv
+import hashlib
+import io
+import json
+import math
+import os
+import uuid
+from pathlib import Path
+
+from flask import current_app, request
+from flask_smorest import Blueprint, abort
+from flask_smorest.fields import Upload
+from marshmallow import Schema, fields
+from pymongo.errors import DuplicateKeyError, PyMongoError
+
+from elasticsearch import Elasticsearch, ApiError, TransportError
+from marshmallow import validate
+
+from app.services.upload_service import (
+    find_existing_upload,
+    save_upload_metadata,
+    get_upload_collection,
+)
+
+
+uploads_bp = Blueprint(
+    "Uploads",
+    __name__,
+    url_prefix="/api/uploads",
+    description="Validation et importation des fichiers de logs",
+)
+
+ALLOWED_EXTENSIONS = {"csv", "json", "txt"}
+MAX_FILE_SIZE = 5 * 1024 * 1024
+
+REQUIRED_FIELDS = {
+    "timestamp",
+    "level",
+    "service",
+    "endpoint",
+    "status_code",
+    "response_time_ms",
+    "user_id",
+}
+
+
+class UploadSchema(Schema):
+    file = Upload(required=True)
+
+
+class PreviewResponseSchema(Schema):
+    filename = fields.String()
+    format = fields.String()
+    size_bytes = fields.Integer()
+    sha256 = fields.String()
+    preview = fields.List(fields.Raw())
+
+
+class ConfirmResponseSchema(Schema):
+    message = fields.String()
+    upload_id = fields.String()
+    filename = fields.String()
+    status = fields.String()
+
+class UploadStatusResponseSchema(Schema):
+    upload_id = fields.String()
+    filename = fields.String()
+    expected_count = fields.Integer(allow_none=True)
+    indexed_count = fields.Integer()
+    status = fields.String()
+
+
+def validate_file(uploaded_file):
+    """Lire et valider le fichier sans l'enregistrer."""
+
+    filename = Path(uploaded_file.filename or "").name
+
+    if not filename:
+        abort(400, message="Nom du fichier manquant.")
+
+    extension = Path(filename).suffix.lower().lstrip(".")
+
+    if extension not in ALLOWED_EXTENSIONS:
+        abort(400, message="Format non autorisé.")
+
+    content = uploaded_file.read(MAX_FILE_SIZE + 1)
+
+    if len(content) > MAX_FILE_SIZE:
+        abort(413, message="Taille maximale : 5 Mo.")
+
+    if not content:
+        abort(400, message="Le fichier est vide.")
+
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        abort(400, message="Encodage UTF-8 requis.")
+
+    records = []
+
+    try:
+        if extension == "csv":
+            reader = csv.DictReader(
+                io.StringIO(text), strict=True
+            )
+
+            if not reader.fieldnames:
+                abort(400, message="En-tête CSV manquant.")
+
+            columns = set(reader.fieldnames)
+
+            if not REQUIRED_FIELDS.issubset(columns):
+                abort(400, message="Colonnes CSV manquantes.")
+
+            if not ({"message", "log_message"} & columns):
+                abort(400, message="Colonne message manquante.")
+
+            for row in reader:
+                if None in row or any(
+                    value is None or not str(value).strip()
+                    for value in row.values()
+                ):
+                    abort(400, message="Ligne CSV incomplète.")
+
+                int(row["status_code"])
+                response_time = float(row["response_time_ms"])
+
+                if not math.isfinite(response_time):
+                    abort(400, message="Temps de réponse invalide.")
+
+                records.append(row)
+
+        elif extension == "json":
+            for line in text.splitlines():
+                if not line.strip():
+                    continue
+
+                record = json.loads(line)
+
+                if not isinstance(record, dict):
+                    abort(400, message="Objet JSON attendu.")
+
+                if not REQUIRED_FIELDS.issubset(record):
+                    abort(400, message="Champs JSON manquants.")
+
+                if not ("message" in record or "log_message" in record):
+                    abort(400, message="Message JSON manquant.")
+
+                records.append(record)
+
+        else:
+            records = [
+                line for line in text.splitlines()
+                if line.strip()
+            ]
+
+    except (csv.Error, ValueError, TypeError, json.JSONDecodeError):
+        abort(400, message="Structure du fichier invalide.")
+
+    if not records:
+        abort(400, message="Aucun log trouvé.")
+
+    return {
+    "filename": filename,
+    "format": extension,
+    "size_bytes": len(content),
+    "sha256": hashlib.sha256(content).hexdigest(),
+    "expected_count": len(records),
+    "preview": records[:10],
+    "content": content,
+}
+
+@uploads_bp.route("/preview", methods=["POST"])
+@uploads_bp.arguments(UploadSchema, location="files")
+@uploads_bp.response(200, PreviewResponseSchema)
+def preview_upload(args):
+    """Valider et prévisualiser sans enregistrer."""
+
+    result = validate_file(args["file"])
+
+    return {
+        "filename": result["filename"],
+        "format": result["format"],
+        "size_bytes": result["size_bytes"],
+        "sha256": result["sha256"],
+        "preview": result["preview"],
+    }
+
+
+@uploads_bp.route("/confirm", methods=["POST"])
+@uploads_bp.doc(parameters=[{
+    "name": "sha256",
+    "in": "query",
+    "required": True,
+    "schema": {"type": "string"},
+    "description": "Empreinte SHA-256 obtenue lors de la prévisualisation",
+}])
+@uploads_bp.arguments(UploadSchema, location="files")
+@uploads_bp.response(201, ConfirmResponseSchema)
+
+def confirm_upload(args):
+    """Confirmer un import et enregistrer son historique MongoDB."""
+
+    expected_sha256 = request.args.get("sha256", "").lower()
+
+    if len(expected_sha256) != 64 or any(
+        char not in "0123456789abcdef"
+        for char in expected_sha256
+    ):
+        abort(400, message="Empreinte SHA-256 invalide.")
+
+    result = validate_file(args["file"])
+
+    if result["sha256"] != expected_sha256:
+        abort(
+            400,
+            message="Le fichier ne correspond pas à la prévisualisation."
+        )
+
+    if result["format"] == "txt":
+        abort(
+            400,
+            message="Import TXT non disponible dans la pipeline actuelle."
+        )
+
+    upload_folder = current_app.config.get("UPLOAD_FOLDER")
+
+    if not upload_folder:
+        abort(500, message="Dossier d'importation non configuré.")
+
+    # 1. Vérifier si le fichier existe déjà dans MongoDB.
+    try:
+        existing = find_existing_upload(result["sha256"])
+    except PyMongoError:
+        current_app.logger.exception("Erreur MongoDB")
+        abort(503, message="MongoDB indisponible.")
+
+    if existing:
+        abort(
+            409,
+            message="Ce fichier a déjà été importé."
+        )
+
+    # 2. Préparer un nom unique.
+    upload_id = uuid.uuid4().hex
+    stored_filename = f"{upload_id}.{result['format']}"
+
+    destination = Path(upload_folder)
+    destination.mkdir(parents=True, exist_ok=True)
+
+    final_path = destination / stored_filename
+    temporary_path = destination / f"{stored_filename}.part"
+
+    # 3. Écrire dans un fichier temporaire.
+    try:
+        with open(temporary_path, "xb") as output:
+            output.write(result["content"])
+    except OSError:
+        current_app.logger.exception("Erreur écriture fichier")
+        abort(500, message="Impossible de préparer le fichier.")
+
+    # 4. Enregistrer les métadonnées dans MongoDB.
+    try:
+        save_upload_metadata(
+            upload_id=upload_id,
+            original_filename=result["filename"],
+            stored_filename=stored_filename,
+            sha256=result["sha256"],
+            file_format=result["format"],
+            size_bytes=result["size_bytes"],
+            expected_count=result["expected_count"],
+        )
+
+    except DuplicateKeyError:
+        temporary_path.unlink(missing_ok=True)
+        abort(
+            409,
+            message="Ce fichier a déjà été importé."
+        )
+
+    except PyMongoError:
+        temporary_path.unlink(missing_ok=True)
+        current_app.logger.exception("Erreur MongoDB")
+        abort(503, message="Enregistrement MongoDB impossible.")
+
+    # 5. Publier le fichier pour Logstash.
+    try:
+        os.replace(temporary_path, final_path)
+
+    except OSError:
+        current_app.logger.exception("Erreur publication fichier")
+
+        # Annuler les métadonnées si la publication échoue.
+        try:
+            get_upload_collection().delete_one(
+                {"upload_id": upload_id}
+            )
+        except PyMongoError:
+            current_app.logger.exception(
+                "Nettoyage MongoDB impossible"
+            )
+
+        temporary_path.unlink(missing_ok=True)
+
+        abort(500, message="Impossible de publier le fichier.")
+
+    return {
+        "message": "Importation confirmée et enregistrée dans MongoDB.",
+        "upload_id": upload_id,
+        "filename": stored_filename,
+        "status": "saved",
+    }
+
+@uploads_bp.route("/<string:upload_id>/status", methods=["GET"])
+@uploads_bp.response(200, UploadStatusResponseSchema)
+def get_upload_status(upload_id):
+    """Vérifier le statut d'indexation d'un fichier."""
+
+    # 1. Rechercher l'importation dans MongoDB.
+    try:
+        collection = get_upload_collection()
+        upload = collection.find_one({"upload_id": upload_id})
+
+    except PyMongoError:
+        current_app.logger.exception("Erreur MongoDB")
+        abort(503, message="MongoDB indisponible.")
+
+    if upload is None:
+        abort(404, message="Importation introuvable.")
+
+    # 2. Vérifier les documents dans Elasticsearch.
+    elasticsearch_url = current_app.config["ELASTICSEARCH_URL"]
+
+    es = Elasticsearch(elasticsearch_url)
+
+    source_file = (
+        "/usr/share/logstash/uploads/"
+        + upload["stored_filename"]
+    )
+
+    try:
+        response = es.count(
+            index="logs-*",
+            query={
+                "term": {
+                    "source_file": source_file
+                }
+            }
+        )
+
+        indexed_count = response["count"]
+
+    except (ApiError, TransportError):
+        current_app.logger.exception("Erreur Elasticsearch")
+        abort(503, message="Erreur de communication avec Elasticsearch.")
+
+    # 3. Comparer le nombre attendu avec le nombre trouvé.
+    expected_count = upload.get("expected_count")
+
+    if expected_count is None:
+        status = "unknown"
+
+    elif indexed_count == expected_count:
+        status = "indexed"
+
+    elif indexed_count == 0:
+        status = "saved"
+
+    elif indexed_count < expected_count:
+        status = "indexing"
+
+    else:
+        status = "count_mismatch"
+
+    # 4. Mettre à jour MongoDB.
+    try:
+        collection.update_one(
+            {"upload_id": upload_id},
+            {
+                "$set": {
+                    "status": status,
+                    "indexed_count": indexed_count,
+                }
+            }
+        )
+
+    except PyMongoError:
+        current_app.logger.exception("Erreur mise à jour MongoDB")
+        abort(503, message="Mise à jour MongoDB impossible.")
+
+    return {
+        "upload_id": upload_id,
+        "filename": upload["stored_filename"],
+        "expected_count": expected_count,
+        "indexed_count": indexed_count,
+        "status": status,
+    }
+
+
