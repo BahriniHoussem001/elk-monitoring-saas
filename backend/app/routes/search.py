@@ -6,12 +6,21 @@ from datetime import datetime
 from flask import Response
 from flask_smorest import Blueprint, abort
 from marshmallow import Schema, fields, validate
-
+from app.services.search_history_service import save_search_history
+from app.services.search_history_service import get_recent_searches
+from flask import current_app
+from pymongo.errors import PyMongoError
 from app.services.search_service import (
     EXPORT_FIELDS,
     export_logs,
     search_logs,
     search_logs_cursor,
+)
+from redis.exceptions import RedisError
+
+from app.services.redis_service import (
+    get_cached_search,
+    cache_search_result,
 )
 
 
@@ -179,24 +188,75 @@ def validate_date_range(start_date, end_date):
 @search_bp.route("/", methods=["GET"])
 @search_bp.arguments(SearchQuerySchema, location="query")
 @search_bp.response(200, SearchResponseSchema)
+
 def list_logs(args):
-    """Rechercher les logs avec filtres et pagination classique."""
+    """Rechercher les logs avec cache Redis et historique MongoDB."""
 
     validate_date_range(
         args.get("start_date"),
         args.get("end_date"),
     )
 
-    return search_logs(
-        page=args["page"],
-        per_page=args["per_page"],
-        q=args.get("q"),
-        level=args.get("level"),
-        service=args.get("service"),
-        status_code=args.get("status_code"),
-        start_date=args.get("start_date"),
-        end_date=args.get("end_date"),
-    )
+    # Paramètres utilisés pour identifier la recherche en cache.
+    cache_params = {
+        "page": args["page"],
+        "per_page": args["per_page"],
+        "q": args.get("q"),
+        "level": args.get("level"),
+        "service": args.get("service"),
+        "status_code": args.get("status_code"),
+        "start_date": args.get("start_date"),
+        "end_date": args.get("end_date"),
+    }
+
+    result = None
+
+    # 1. Chercher d'abord dans Redis.
+    try:
+        result = get_cached_search(cache_params)
+    except (RedisError, ValueError, TypeError):
+        current_app.logger.warning(
+            "Cache Redis indisponible ou invalide.",
+            exc_info=True,
+        )
+
+    # 2. Si aucun résultat dans Redis, interroger Elasticsearch.
+    if result is None:
+        result = search_logs(**cache_params)
+
+        # 3. Conserver les résultats dans Redis.
+        try:
+            cache_search_result(cache_params, result)
+        except (RedisError, ValueError, TypeError):
+            current_app.logger.warning(
+                "Impossible d'enregistrer le cache Redis.",
+                exc_info=True,
+            )
+
+    # 4. Enregistrer l'historique dans MongoDB.
+    history_filters = {
+        key: value
+        for key, value in cache_params.items()
+        if key not in ("page", "per_page")
+    }
+
+    try:
+        save_search_history(
+            filters=history_filters,
+            total_results=result["total"],
+        )
+    except PyMongoError:
+        current_app.logger.warning(
+            "Historique MongoDB indisponible.",
+            exc_info=True,
+        )
+
+    return result
+
+
+
+   
+
 
 
 # ============================================================
@@ -283,3 +343,49 @@ def list_logs_cursor(args):
             422,
             message="Curseur de pagination invalide.",
         )
+
+# ============================================================
+# SCHEMAS : HISTORIQUE DES RECHERCHES
+# ============================================================
+
+class SearchHistoryQuerySchema(Schema):
+    limit = fields.Integer(
+        load_default=20,
+        validate=validate.Range(min=1, max=100),
+    )
+
+
+class SearchHistoryItemSchema(Schema):
+    filters = fields.Dict(
+        keys=fields.String(),
+        values=fields.Raw(),
+    )
+    total_results = fields.Integer()
+    created_at = fields.DateTime()
+
+
+class SearchHistoryResponseSchema(Schema):
+    count = fields.Integer()
+    results = fields.List(
+        fields.Nested(SearchHistoryItemSchema)
+    )
+
+
+# ============================================================
+# ROUTE 4 : HISTORIQUE DES RECHERCHES
+# GET /api/logs/history
+# ============================================================
+
+@search_bp.route("/history", methods=["GET"])
+@search_bp.arguments(SearchHistoryQuerySchema, location="query")
+@search_bp.response(200, SearchHistoryResponseSchema)
+def list_search_history(args):
+    """Consulter les recherches récemment effectuées."""
+
+    history = get_recent_searches(limit=args["limit"])
+
+    return {
+        "count": len(history),
+        "results": history,
+    }
+

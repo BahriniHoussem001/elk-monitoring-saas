@@ -1,19 +1,11 @@
 
 from datetime import datetime, timezone
-
-from flask import current_app
-from pymongo import MongoClient, ASCENDING
+from app.services.mongo_service import get_mongo_database
 
 
 def get_upload_collection():
     """Récupérer la collection MongoDB des importations."""
-
-    mongo_uri = current_app.config["MONGO_URI"]
-
-    client = MongoClient(
-        mongo_uri,
-        serverSelectionTimeoutMS=3000
-    )
+    return get_mongo_database()["uploads"]
 
     database = client["elk_monitoring"]
 
