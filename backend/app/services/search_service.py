@@ -1,7 +1,10 @@
+import base64
+import json
 
 from flask import current_app
 from elasticsearch import Elasticsearch
 from elasticsearch.helpers import scan
+
 
 
 EXPORT_FIELDS = [
@@ -164,3 +167,103 @@ def export_logs(
         })
 
     return records
+
+def _encode_cursor(data):
+    payload = json.dumps(data).encode("utf-8")
+    return base64.urlsafe_b64encode(payload).decode("ascii")
+
+
+def _decode_cursor(cursor):
+    try:
+        payload = base64.urlsafe_b64decode(cursor.encode("ascii"))
+        return json.loads(payload)
+    except (ValueError, TypeError, UnicodeDecodeError) as error:
+        raise ValueError("Curseur de pagination invalide.") from error
+
+
+def search_logs_cursor(
+    per_page=5,
+    cursor=None,
+    q=None,
+    level=None,
+    service=None,
+    status_code=None,
+    start_date=None,
+    end_date=None,
+):
+    es = get_elasticsearch_client()
+
+    filters = {
+        "q": q,
+        "level": level,
+        "service": service,
+        "status_code": status_code,
+        "start_date": start_date,
+        "end_date": end_date,
+    }
+
+    query = build_search_query(**filters)
+
+    if cursor:
+        state = _decode_cursor(cursor)
+
+        if state.get("filters") != filters:
+            raise ValueError(
+                "Les filtres doivent rester identiques entre les pages."
+            )
+
+        pit_id = state["pit_id"]
+        search_after = state["search_after"]
+    else:
+        pit = es.open_point_in_time(
+            index="logs-*",
+            keep_alive="2m",
+        )
+        pit_id = pit["id"]
+        search_after = None
+
+    search_options = {
+        "pit": {
+            "id": pit_id,
+            "keep_alive": "2m",
+        },
+        "query": query,
+        "size": per_page,
+        "sort": [
+            {"@timestamp": {"order": "desc"}},
+            {"_shard_doc": "asc"},
+        ],
+        "track_total_hits": True,
+    }
+
+    if search_after is not None:
+        search_options["search_after"] = search_after
+
+    response = es.search(**search_options)
+    pit_id = response.get("pit_id", pit_id)
+
+    hits = response["hits"]["hits"]
+
+    results = [
+        {"id": hit["_id"], **hit["_source"]}
+        for hit in hits
+    ]
+
+    next_cursor = None
+
+    if hits:
+        next_cursor = _encode_cursor({
+            "pit_id": pit_id,
+            "search_after": hits[-1]["sort"],
+            "filters": filters,
+        })
+    else:
+        es.close_point_in_time(id=pit_id)
+
+    return {
+        "total": response["hits"]["total"]["value"],
+        "count": len(results),
+        "results": results,
+        "next_cursor": next_cursor,
+    }
+
