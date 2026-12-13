@@ -1,0 +1,2 @@
+2026-12-09T11:30:00Z | ERROR | auth-service | /login | 500 | 135.5 | user_31 | TXT parsing verification
+2026-12-09T11:31:00Z | INFO | payment-api | /payments | 200 | 75.2 | user_32 | TXT payment verification

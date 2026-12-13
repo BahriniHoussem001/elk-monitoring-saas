@@ -2,9 +2,11 @@
 from flask import Flask
 from flask_smorest import Api
 
+
 from app.config import Config
 from app.routes.health import health_bp
 from app.routes.uploads import uploads_bp
+from app.routes.search import search_bp
 
 
 
@@ -17,5 +19,6 @@ def create_app():
 
     # Enregistre les routes et leur documentation OpenAPI
     api.register_blueprint(health_bp)
+    api.register_blueprint(search_bp)
 
     return app
