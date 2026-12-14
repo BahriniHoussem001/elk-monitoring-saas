@@ -8,6 +8,7 @@ from app.routes.health import health_bp
 from app.routes.uploads import uploads_bp
 from app.routes.search import search_bp
 from app.services.mongo_service import close_mongo_connection
+from app.routes.dashboard import dashboard_bp
 
 
 
@@ -22,6 +23,7 @@ def create_app():
     api.register_blueprint(health_bp)
     api.register_blueprint(search_bp)
     app.teardown_appcontext(close_mongo_connection)
+    api.register_blueprint(dashboard_bp)
     
 
     return app
