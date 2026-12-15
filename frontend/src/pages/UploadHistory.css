@@ -1,0 +1,232 @@
+
+/* ============================================================
+   HISTORIQUE DES IMPORTATIONS
+   ============================================================ */
+
+.upload-history-card {
+  margin-top: 20px;
+  padding: 24px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  box-shadow: 0 3px 13px rgba(15, 23, 42, 0.035);
+}
+
+.upload-history-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.upload-history-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.upload-history-title h2 {
+  margin: 0 0 5px;
+  font-size: 18px;
+}
+
+.upload-history-title p {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.upload-history-refresh,
+.upload-history-reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 14px;
+  background: white;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  color: #334155;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.upload-history-refresh:hover,
+.upload-history-reset:hover {
+  background: #f1f5f9;
+}
+
+.upload-history-refresh:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Filtres */
+
+.upload-history-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.upload-history-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.upload-history-filters input,
+.upload-history-filters select {
+  min-width: 0;
+  width: 100%;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: white;
+  color: #334155;
+  font: inherit;
+  font-size: 13px;
+}
+
+/* Tableau */
+
+.upload-history-table-wrapper {
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.upload-history-table {
+  width: 100%;
+  min-width: 850px;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+
+.upload-history-table th {
+  padding: 14px;
+  background: #f8fafc;
+  color: #475569;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.upload-history-table td {
+  padding: 14px;
+  border-top: 1px solid #e2e8f0;
+  color: #334155;
+}
+
+.upload-history-filename {
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.upload-history-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 20px;
+  background: #f1f5f9;
+  color: #475569;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.upload-history-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.upload-history-status.status-indexed {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.upload-history-status.status-indexing,
+.upload-history-status.status-saved {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.upload-history-status.status-count_mismatch {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.upload-history-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #b91c1c;
+  font-size: 13px;
+}
+
+/* Pagination */
+
+.upload-history-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 18px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.upload-history-pagination {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.upload-history-pagination button {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  cursor: pointer;
+  color: #334155;
+}
+
+.upload-history-pagination button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+@media (max-width: 1000px) {
+  .upload-history-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .upload-history-card {
+    padding: 16px;
+  }
+
+  .upload-history-filters {
+    grid-template-columns: 1fr;
+  }
+}

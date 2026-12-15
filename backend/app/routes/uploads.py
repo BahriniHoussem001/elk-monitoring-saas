@@ -16,6 +16,7 @@ from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from elasticsearch import Elasticsearch, ApiError, TransportError
 from marshmallow import validate
+from app.services.upload_service import get_upload_history
 
 from app.services.upload_service import (
     find_existing_upload,
@@ -469,5 +470,94 @@ def get_upload_status(upload_id):
         "indexed_count": indexed_count,
         "status": status,
     }
+
+# ============================================================
+# HISTORIQUE DES IMPORTATIONS
+# ============================================================
+
+class UploadHistoryQuerySchema(Schema):
+    page = fields.Integer(
+        load_default=1,
+        validate=validate.Range(min=1),
+    )
+
+    per_page = fields.Integer(
+        load_default=10,
+        validate=validate.Range(min=1, max=100),
+    )
+
+    status = fields.String(
+        validate=validate.OneOf([
+            "saved",
+            "indexing",
+            "indexed",
+            "count_mismatch",
+            "unknown",
+        ])
+    )
+
+    date_from = fields.Date()
+    date_to = fields.Date()
+
+    sort_order = fields.String(
+        load_default="desc",
+        validate=validate.OneOf(["asc", "desc"]),
+    )
+
+
+class UploadHistoryItemSchema(Schema):
+    upload_id = fields.String()
+    filename = fields.String()
+    format = fields.String()
+    size_bytes = fields.Integer()
+    created_at = fields.String(allow_none=True)
+    status = fields.String()
+    expected_count = fields.Integer(allow_none=True)
+    indexed_count = fields.Integer()
+
+
+class UploadHistoryResponseSchema(Schema):
+    page = fields.Integer()
+    per_page = fields.Integer()
+    total = fields.Integer()
+    total_pages = fields.Integer()
+    results = fields.List(
+        fields.Nested(UploadHistoryItemSchema)
+    )
+
+
+# ============================================================
+# GET /api/uploads/history
+# ============================================================
+
+@uploads_bp.route("/history", methods=["GET"])
+@uploads_bp.arguments(
+    UploadHistoryQuerySchema,
+    location="query",
+)
+@uploads_bp.response(200, UploadHistoryResponseSchema)
+def upload_history(args):
+    """Consulter les imports avec filtres et pagination."""
+
+    date_from = args.get("date_from")
+    date_to = args.get("date_to")
+
+    if date_from and date_to and date_from > date_to:
+        abort(
+            400,
+            message=(
+                "La date de début doit être "
+                "antérieure ou égale à la date de fin."
+            ),
+        )
+
+    return get_upload_history(
+        page=args["page"],
+        per_page=args["per_page"],
+        status=args.get("status"),
+        date_from=date_from,
+        date_to=date_to,
+        sort_order=args["sort_order"],
+    )
 
 

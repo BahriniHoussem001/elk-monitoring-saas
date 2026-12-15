@@ -1,0 +1,521 @@
+
+/* ============================================================
+   1. PAGE ET EN-TÊTE
+   ============================================================ */
+
+.import-page {
+  padding: 0 0 30px;
+  color: #0f172a;
+}
+
+.import-heading {
+  margin-bottom: 26px;
+}
+
+.import-heading h1 {
+  margin: 0 0 8px;
+  font-size: 30px;
+  font-weight: 750;
+  letter-spacing: -0.5px;
+}
+
+.import-heading p {
+  margin: 0;
+  font-size: 15px;
+  color: #64748b;
+}
+
+
+/* ============================================================
+   2. GRILLE PRINCIPALE
+   ============================================================ */
+
+.import-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+  gap: 20px;
+  align-items: stretch;
+}
+
+.import-panel {
+  min-width: 0;
+  padding: 23px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  box-shadow: 0 3px 13px rgba(15, 23, 42, 0.035);
+}
+
+.import-panel h2 {
+  margin: 0 0 7px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.import-panel p {
+  color: #64748b;
+}
+
+.import-panel-heading {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 22px;
+}
+
+.import-panel-heading p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.import-section-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: #dbeafe;
+  color: #2563eb;
+}
+
+
+/* ============================================================
+   3. ZONE DRAG & DROP
+   ============================================================ */
+
+.import-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+
+  min-height: 275px;
+  padding: 30px 18px 24px;
+
+  text-align: center;
+  background: #f5f9ff;
+  border: 2px dashed #93c5fd;
+  border-radius: 14px;
+
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+
+.import-dropzone.is-dragging {
+  background: #dbeafe;
+  border-color: #2563eb;
+}
+
+.import-dropzone.has-file {
+  background: #f8fbff;
+}
+
+.import-dropzone-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+
+  background: #e5efff;
+  color: #2563eb;
+}
+
+.import-dropzone strong {
+  font-size: 16px;
+}
+
+.import-dropzone > span {
+  font-size: 14px;
+  color: #94a3b8;
+}
+
+.import-dropzone small {
+  margin-top: 7px;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+.import-hidden-input {
+  display: none;
+}
+
+
+/* ============================================================
+   4. BOUTONS
+   ============================================================ */
+
+.import-primary-button,
+.import-secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  min-height: 40px;
+  padding: 0 18px;
+
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+
+  transition: background 0.15s;
+}
+
+.import-primary-button {
+  color: #ffffff;
+  background: #2563eb;
+  border: 1px solid #2563eb;
+}
+
+.import-primary-button:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.import-secondary-button {
+  color: #334155;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+}
+
+.import-secondary-button:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+.import-primary-button:disabled,
+.import-secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+
+/* ============================================================
+   5. FICHIER SÉLECTIONNÉ ET ERREURS
+   ============================================================ */
+
+.import-selected-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  margin-top: 14px;
+  padding: 11px 13px;
+
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  color: #2563eb;
+}
+
+.import-selected-file > div {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 2px;
+
+  min-width: 0;
+  color: #334155;
+}
+
+.import-selected-file strong {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.import-selected-file span {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.import-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+
+  padding: 11px 13px;
+  border-radius: 9px;
+
+  background: #fef2f2;
+  color: #b91c1c !important;
+  font-size: 13px;
+}
+
+.import-error svg {
+  flex-shrink: 0;
+}
+
+.import-notice {
+  font-size: 13px;
+}
+
+
+/* ============================================================
+   6. ÉTAPES DE TRAITEMENT
+   ============================================================ */
+
+.import-steps-panel > p {
+  margin: 0 0 25px;
+  line-height: 1.5;
+  font-size: 13px;
+}
+
+.import-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-steps li {
+  position: relative;
+
+  display: flex;
+  align-items: center;
+  gap: 13px;
+
+  min-height: 58px;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.import-steps li:not(:last-child)::after {
+  content: "";
+
+  position: absolute;
+  top: 46px;
+  left: 16px;
+
+  width: 1px;
+  height: 22px;
+  background: #e2e8f0;
+}
+
+.import-step-number {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+
+  width: 33px;
+  height: 33px;
+
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 50%;
+
+  color: #64748b;
+  font-weight: 700;
+}
+
+.import-steps li.completed {
+  color: #15803d;
+}
+
+.import-steps li.completed .import-step-number {
+  color: #16a34a;
+  background: #dcfce7;
+  border-color: #bbf7d0;
+}
+
+.import-steps li.active {
+  color: #1d4ed8;
+  font-weight: 650;
+}
+
+.import-steps li.active .import-step-number {
+  color: #ffffff;
+  background: #2563eb;
+  border-color: #2563eb;
+}
+
+
+/* ============================================================
+   7. PRÉVISUALISATION
+   ============================================================ */
+
+.import-preview-panel,
+.import-tracking-panel {
+  margin-top: 20px;
+}
+
+.import-preview-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+
+  margin-bottom: 17px;
+}
+
+.import-preview-header p {
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.import-valid-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  padding: 7px 11px;
+  border-radius: 20px;
+
+  color: #15803d;
+  background: #dcfce7;
+
+  font-size: 12px;
+  font-weight: 600;
+}
+
+
+/* ============================================================
+   8. TABLEAU DES LOGS
+   ============================================================ */
+
+.import-table-scroll {
+  overflow: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.import-preview-table {
+  width: 100%;
+  min-width: 900px;
+
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 12px;
+}
+
+.import-preview-table th {
+  background: #f8fafc;
+  color: #475569;
+  font-weight: 700;
+}
+
+.import-preview-table th,
+.import-preview-table td {
+  max-width: 340px;
+
+  padding: 12px 13px;
+  border-bottom: 1px solid #e2e8f0;
+
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.import-preview-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.import-preview-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+
+/* ============================================================
+   9. PROGRESSION ET STATUT
+   ============================================================ */
+
+.import-progress-block {
+  margin-top: 16px;
+}
+
+.import-progress-label {
+  display: flex;
+  justify-content: space-between;
+
+  margin: 12px 0 8px;
+
+  font-size: 13px;
+  color: #475569;
+}
+
+.import-progress-track {
+  height: 9px;
+  overflow: hidden;
+
+  background: #e2e8f0;
+  border-radius: 999px;
+}
+
+.import-progress-track > div {
+  height: 100%;
+  background: #2563eb;
+
+  transition: width 0.25s;
+}
+
+.import-status-badge {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+
+  padding: 7px 10px;
+  border-radius: 100px;
+
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.import-status-badge.indexed {
+  color: #15803d;
+  background: #dcfce7;
+}
+
+.import-status-badge.pending {
+  color: #92400e;
+  background: #fef3c7;
+}
+
+.import-spin {
+  animation: import-rotate 0.9s linear infinite;
+}
+
+@keyframes import-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+
+/* ============================================================
+   10. RESPONSIVE
+   ============================================================ */
+
+@media (max-width: 1050px) {
+  .import-main-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .import-heading h1 {
+    font-size: 24px;
+  }
+
+  .import-panel {
+    padding: 16px;
+  }
+
+  .import-dropzone {
+    padding: 22px 12px;
+  }
+
+  .import-preview-actions > button {
+    flex: 1;
+  }
+}
