@@ -127,10 +127,35 @@ export const getLogUploadStatus = async (uploadId) => {
 };
 
 /**
- * Historique paginé des importations MongoDB.
- *
- * GET /api/uploads/history
+ * LOGS EXPLORER - SCRUM-48
  */
+
+// Recherche Elasticsearch avec filtres et pagination
+export const searchLogs = async (params = {}) => {
+  const response = await api.get("/logs/", {
+    params,
+    timeout: 30000,
+  });
+  return response.data;
+};
+
+// Export CSV des résultats filtrés
+export const exportLogsCsv = async (params = {}) => {
+  const response = await api.get("/logs/export", {
+    params,
+    responseType: "blob",
+    timeout: 60000,
+  });
+  return response.data;
+};
+
+// Historique des recherches MongoDB
+export const getSearchHistory = async (limit = 20) => {
+  const response = await api.get("/logs/history", {
+    params: { limit },
+  });
+  return response.data;
+};
 export const getUploadHistory = async (params = {}) => {
   const response = await api.get("/uploads/history", {
     params,

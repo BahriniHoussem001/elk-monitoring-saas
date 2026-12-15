@@ -1,0 +1,4 @@
+﻿timestamp,level,service,endpoint,status_code,response_time_ms,user_id,message
+2026-12-14T10:00:00Z,INFO,auth-service,/api/login,200,120,user101,Login successful
+2026-12-14T10:05:00Z,ERROR,payment-service,/api/payment,500,850,user102,Payment failed
+2026-12-14T10:10:00Z,WARNING,auth-service,/api/login,401,95,user103,Invalid credentials

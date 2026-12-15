@@ -1,0 +1,3 @@
+﻿{"timestamp":"2026-12-15T09:00:00Z","level":"INFO","service":"auth-service","endpoint":"/api/login","status_code":200,"response_time_ms":125,"user_id":"user201","message":"JSON login successful"}
+{"timestamp":"2026-12-15T09:05:00Z","level":"ERROR","service":"payment-service","endpoint":"/api/payment","status_code":500,"response_time_ms":920,"user_id":"user202","message":"JSON payment failed"}
+{"timestamp":"2026-12-15T09:10:00Z","level":"WARNING","service":"gateway-service","endpoint":"/api/request","status_code":429,"response_time_ms":210,"user_id":"user203","message":"JSON rate limit reached"}
