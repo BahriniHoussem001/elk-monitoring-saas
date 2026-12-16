@@ -27,7 +27,7 @@ import UploadHistory from "./UploadHistory";
 // ============================================================
 
 // Limite actuellement configurée dans le backend Flask.
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_FILE_SIZE = 100 * 1024 * 1024;
 
 const ALLOWED_EXTENSIONS = [
   "csv",

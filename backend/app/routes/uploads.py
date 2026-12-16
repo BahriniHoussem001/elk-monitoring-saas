@@ -33,7 +33,7 @@ uploads_bp = Blueprint(
 )
 
 ALLOWED_EXTENSIONS = {"csv", "json", "txt"}
-MAX_FILE_SIZE = 5 * 1024 * 1024
+MAX_FILE_SIZE = 100 * 1024 * 1024
 
 REQUIRED_FIELDS = {
     "timestamp",
@@ -73,7 +73,7 @@ class UploadStatusResponseSchema(Schema):
 
 
 def validate_file(uploaded_file):
-    """Lire et valider le fichier sans l'enregistrer."""
+    """Valider un fichier progressivement sans tout charger en RAM."""
 
     filename = Path(uploaded_file.filename or "").name
 
@@ -83,171 +83,184 @@ def validate_file(uploaded_file):
     extension = Path(filename).suffix.lower().lstrip(".")
 
     if extension not in ALLOWED_EXTENSIONS:
-        abort(400, message="Format non autorisé.")
+        abort(400, message="Format non autorise.")
 
-    content = uploaded_file.read(MAX_FILE_SIZE + 1)
-
-    if len(content) > MAX_FILE_SIZE:
-        abort(413, message="Taille maximale : 5 Mo.")
-
-    if not content:
-        abort(400, message="Le fichier est vide.")
+    stream = uploaded_file.stream
+    digest = hashlib.sha256()
+    size = 0
 
     try:
-        text = content.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        abort(400, message="Encodage UTF-8 requis.")
+        stream.seek(0)
 
-    records = []
+        while True:
+            chunk = stream.read(64 * 1024)
+            if not chunk:
+                break
 
-    try:
-        if extension == "csv":
-            reader = csv.DictReader(
-                io.StringIO(text), strict=True
-            )
+            size += len(chunk)
 
-            if not reader.fieldnames:
-                abort(400, message="En-tête CSV manquant.")
+            if size > MAX_FILE_SIZE:
+                abort(413, message="Taille maximale : 100 Mio.")
 
-            columns = set(reader.fieldnames)
+            digest.update(chunk)
 
-            if not REQUIRED_FIELDS.issubset(columns):
-                abort(400, message="Colonnes CSV manquantes.")
+        if size == 0:
+            abort(400, message="Le fichier est vide.")
 
-            if not ({"message", "log_message"} & columns):
-                abort(400, message="Colonne message manquante.")
+        stream.seek(0)
 
-            for row in reader:
-                if None in row or any(
-                    value is None or not str(value).strip()
-                    for value in row.values()
-                ):
-                    abort(400, message="Ligne CSV incomplète.")
+        reader = io.TextIOWrapper(
+            stream,
+            encoding="utf-8-sig",
+            newline=""
+        )
 
-                int(row["status_code"])
-                response_time = float(row["response_time_ms"])
+        preview = []
+        count = 0
 
-                if not math.isfinite(response_time):
-                    abort(400, message="Temps de réponse invalide.")
+        def add_record(record):
+            nonlocal count
+            count += 1
+            if len(preview) < 10:
+                preview.append(record)
 
-                records.append(row)
+        try:
+            if extension == "csv":
+                rows = csv.DictReader(reader, strict=True)
 
-        elif extension == "json":
-            for line in text.splitlines():
-                if not line.strip():
-                    continue
+                if not rows.fieldnames:
+                    abort(400, message="En-tete CSV manquant.")
 
-                record = json.loads(line)
+                if not REQUIRED_FIELDS.issubset(rows.fieldnames):
+                    abort(400, message="Colonnes CSV manquantes.")
 
-                if not isinstance(record, dict):
-                    abort(400, message="Objet JSON attendu.")
+                if not ({"message", "log_message"} & set(rows.fieldnames)):
+                    abort(400, message="Colonne message manquante.")
 
-                if not REQUIRED_FIELDS.issubset(record):
-                    abort(400, message="Champs JSON manquants.")
+                for row in rows:
+                    if None in row or any(
+                        value is None or not str(value).strip()
+                        for value in row.values()
+                    ):
+                        abort(400, message="Ligne CSV incomplete.")
 
-                if not ("message" in record or "log_message" in record):
-                    abort(400, message="Message JSON manquant.")
+                    int(row["status_code"])
+                    response_time = float(row["response_time_ms"])
 
-                records.append(record)
+                    if not math.isfinite(response_time):
+                        abort(400, message="Temps de reponse invalide.")
 
-        
-        else:
-            # TXT : 8 champs séparés par |
-            records = []
+                    add_record(row)
 
-            allowed_levels = {
-                "INFO", "WARNING", "ERROR", "CRITICAL"
-            }
+            elif extension == "json":
+                for line in reader:
+                    if not line.strip():
+                        continue
 
-            for line_number, line in enumerate(
-                text.splitlines(), start=1
-            ):
-                if not line.strip():
-                    continue
+                    record = json.loads(line)
 
-                parts = [
-                    part.strip()
-                    for part in line.split("|", 7)
-                ]
+                    if not isinstance(record, dict):
+                        abort(400, message="Objet JSON attendu.")
 
-                if len(parts) != 8 or not all(parts):
-                    abort(
-                        400,
-                        message=(
-                            f"Ligne {line_number} : "
-                            "8 champs obligatoires attendus."
+                    if not REQUIRED_FIELDS.issubset(record):
+                        abort(400, message="Champs JSON manquants.")
+
+                    if not ("message" in record or "log_message" in record):
+                        abort(400, message="Message JSON manquant.")
+
+                    add_record(record)
+
+            else:
+                from datetime import datetime
+
+                allowed_levels = {
+                    "INFO", "WARNING", "ERROR", "CRITICAL"
+                }
+
+                for line_number, line in enumerate(reader, start=1):
+                    if not line.strip():
+                        continue
+
+                    parts = [part.strip() for part in line.split("|", 7)]
+
+                    if len(parts) != 8 or not all(parts):
+                        abort(
+                            400,
+                            message=(
+                                f"Ligne {line_number} : "
+                                "8 champs obligatoires attendus."
+                            )
                         )
-                    )
 
-                (
-                    timestamp,
-                    level,
-                    service,
-                    endpoint,
-                    status_code,
-                    response_time_ms,
-                    user_id,
-                    message,
-                ) = parts
+                    (
+                        timestamp, level, service, endpoint,
+                        status_code, response_time_ms,
+                        user_id, message
+                    ) = parts
 
-                if level not in allowed_levels:
-                    abort(
-                        400,
-                        message=f"Ligne {line_number} : niveau invalide."
-                    )
-
-                try:
-                    from datetime import datetime
-
-                    datetime.fromisoformat(
-                        timestamp.replace("Z", "+00:00")
-                    )
-
-                    code = int(status_code)
-                    response_time = float(response_time_ms)
-
-                    if not 100 <= code <= 599:
-                        raise ValueError()
-
-                    if not math.isfinite(response_time) or response_time < 0:
-                        raise ValueError()
-
-                except ValueError:
-                    abort(
-                        400,
-                        message=(
-                            f"Ligne {line_number} : "
-                            "date, code HTTP ou temps de réponse invalide."
+                    if level not in allowed_levels:
+                        abort(
+                            400,
+                            message=f"Ligne {line_number} : niveau invalide."
                         )
-                    )
 
-                records.append({
-                    "timestamp": timestamp,
-                    "level": level,
-                    "service": service,
-                    "endpoint": endpoint,
-                    "status_code": code,
-                    "response_time_ms": response_time,
-                    "user_id": user_id,
-                    "message": message,
-                })
+                    try:
+                        datetime.fromisoformat(
+                            timestamp.replace("Z", "+00:00")
+                        )
+                        code = int(status_code)
+                        response_time = float(response_time_ms)
 
+                        if not 100 <= code <= 599:
+                            raise ValueError()
 
-    except (csv.Error, ValueError, TypeError, json.JSONDecodeError):
-        abort(400, message="Structure du fichier invalide.")
+                        if not math.isfinite(response_time) or response_time < 0:
+                            raise ValueError()
 
-    if not records:
-        abort(400, message="Aucun log trouvé.")
+                    except ValueError:
+                        abort(
+                            400,
+                            message=(
+                                f"Ligne {line_number} : "
+                                "date, code HTTP ou temps de reponse invalide."
+                            )
+                        )
 
-    return {
-    "filename": filename,
-    "format": extension,
-    "size_bytes": len(content),
-    "sha256": hashlib.sha256(content).hexdigest(),
-    "expected_count": len(records),
-    "preview": records[:10],
-    "content": content,
-}
+                    add_record({
+                        "timestamp": timestamp,
+                        "level": level,
+                        "service": service,
+                        "endpoint": endpoint,
+                        "status_code": code,
+                        "response_time_ms": response_time,
+                        "user_id": user_id,
+                        "message": message
+                    })
+
+        except (
+            csv.Error, ValueError, TypeError,
+            json.JSONDecodeError, UnicodeDecodeError
+        ):
+            abort(400, message="Structure ou encodage du fichier invalide.")
+
+        finally:
+            reader.detach()
+
+        if count == 0:
+            abort(400, message="Aucun log trouve.")
+
+        return {
+            "filename": filename,
+            "format": extension,
+            "size_bytes": size,
+            "sha256": digest.hexdigest(),
+            "expected_count": count,
+            "preview": preview
+        }
+
+    finally:
+        stream.seek(0)
+
 
 @uploads_bp.route("/preview", methods=["POST"])
 @uploads_bp.arguments(UploadSchema, location="files")
@@ -329,10 +342,29 @@ def confirm_upload(args):
     # 3. Écrire dans un fichier temporaire.
     try:
         with open(temporary_path, "xb") as output:
-            output.write(result["content"])
+            source_stream = args["file"].stream
+            source_stream.seek(0)
+            written_digest = hashlib.sha256()
+            written_size = 0
+
+            while True:
+                chunk = source_stream.read(64 * 1024)
+                if not chunk:
+                    break
+
+                output.write(chunk)
+                written_digest.update(chunk)
+                written_size += len(chunk)
     except OSError:
         current_app.logger.exception("Erreur écriture fichier")
         abort(500, message="Impossible de préparer le fichier.")
+
+    if (
+        written_size != result["size_bytes"]
+        or written_digest.hexdigest() != result["sha256"]
+    ):
+        temporary_path.unlink(missing_ok=True)
+        abort(409, message="Le fichier a change pendant la confirmation.")
 
     # 4. Enregistrer les métadonnées dans MongoDB.
     try:
