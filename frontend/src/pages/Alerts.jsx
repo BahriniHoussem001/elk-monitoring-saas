@@ -1,8 +1,654 @@
-﻿export default function Alerts() {
+import { useCallback, useEffect, useState } from "react";
+import "./Alerts.css";
+
+const API_BASE =
+  import.meta.env.VITE_API_BASE_URL ?? "";
+
+const INITIAL_FORM = {
+  name: "",
+  description: "",
+  rule_type: "response_time",
+  threshold: "3000",
+  window_minutes: "5",
+  severity: "high",
+  service: "",
+  enabled: true,
+  cooldown_minutes: "15",
+};
+
+const SEVERITIES = {
+  low: "Faible",
+  medium: "Moyenne",
+  high: "Haute",
+  critical: "Critique",
+};
+
+const STATES = {
+  active: "Active",
+  acknowledged: "Prise en charge",
+  resolved: "Résolue",
+};
+
+async function api(path, options = {}) {
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+
+  const body = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      body.error ||
+      body.message ||
+      `Erreur HTTP ${response.status}`
+    );
+  }
+
+  return body;
+}
+
+function formatDate(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString("fr-FR");
+}
+
+function Severity({ value }) {
   return (
-    <div>
-      <h1>Alerts - Sprint 4</h1>
-      <p>Cette page sera développée prochainement.</p>
+    <span className={`alert-severity alert-severity--${value}`}>
+      {SEVERITIES[value] || value}
+    </span>
+  );
+}
+
+export default function Alerts() {
+  const [rules, setRules] = useState([]);
+  const [events, setEvents] = useState([]);
+  const [form, setForm] = useState(INITIAL_FORM);
+  const [editingId, setEditingId] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [testResults, setTestResults] = useState({});
+  const [activeTab, setActiveTab] = useState("events");
+  const [statusFilter, setStatusFilter] = useState("all");
+
+  const refresh = useCallback(async () => {
+    const [ruleData, eventData] = await Promise.all([
+      api("/api/alerts/rules"),
+      api("/api/alerts/events"),
+    ]);
+
+    setRules(ruleData.rules || []);
+    setEvents(eventData.events || []);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      try {
+        await refresh();
+      } catch (err) {
+        if (!cancelled) setError(err.message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    load();
+    return () => { cancelled = true; };
+  }, [refresh]);
+
+  function notify(text) {
+    setMessage(text);
+    setError("");
+  }
+
+  async function run(action, successMessage) {
+    setBusy(true);
+    setError("");
+    setMessage("");
+
+    try {
+      await action();
+      await refresh();
+
+      if (successMessage) notify(successMessage);
+      return true;
+    } catch (err) {
+      setError(err.message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function updateForm(field, value) {
+    setForm(previous => ({ ...previous, [field]: value }));
+  }
+
+  function resetForm() {
+    setEditingId(null);
+    setForm(INITIAL_FORM);
+  }
+
+  function startEdit(rule) {
+    setEditingId(rule.id);
+    setForm({
+      name: rule.name,
+      description: rule.description || "",
+      rule_type: rule.rule_type,
+      threshold: String(rule.threshold),
+      window_minutes: String(rule.window_minutes),
+      severity: rule.severity,
+      service: rule.service || "",
+      enabled: rule.enabled,
+      cooldown_minutes: String(rule.cooldown_minutes),
+    });
+    setActiveTab("rules");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function submitRule(event) {
+    event.preventDefault();
+
+    const payload = {
+      ...form,
+      name: form.name.trim(),
+      description: form.description.trim(),
+      service: form.service.trim(),
+      threshold: Number(form.threshold),
+      window_minutes: Number(form.window_minutes),
+      cooldown_minutes: Number(form.cooldown_minutes),
+    };
+
+    const successful = await run(
+      () => api(
+        editingId
+          ? `/api/alerts/rules/${editingId}`
+          : "/api/alerts/rules",
+        {
+          method: editingId ? "PATCH" : "POST",
+          body: JSON.stringify(payload),
+        }
+      ),
+      editingId ? "Règle modifiée." : "Règle créée."
+    );
+
+    if (successful) resetForm();
+  }
+
+  async function toggleRule(rule) {
+    await run(
+      () => api(`/api/alerts/rules/${rule.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ enabled: !rule.enabled }),
+      }),
+      rule.enabled ? "Règle désactivée." : "Règle activée."
+    );
+  }
+
+  async function deleteRule(rule) {
+    if (!window.confirm(`Supprimer la règle « ${rule.name} » ?`)) {
+      return;
+    }
+
+    await run(
+      () => api(`/api/alerts/rules/${rule.id}`, {
+        method: "DELETE",
+      }),
+      "Règle supprimée."
+    );
+
+    if (editingId === rule.id) resetForm();
+  }
+
+  async function testRule(rule) {
+    setBusy(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const result = await api(
+        `/api/alerts/rules/${rule.id}/test`,
+        { method: "POST" }
+      );
+
+      setTestResults(previous => ({
+        ...previous,
+        [rule.id]: result,
+      }));
+
+      notify(
+        result.triggered
+          ? `Test positif : ${result.matched_logs} log(s) correspondant(s). Aucun incident créé.`
+          : "Test négatif : aucune condition de déclenchement détectée."
+      );
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleIncident(id, action) {
+    await run(
+      () => api(
+        `/api/alerts/events/${id}/${action}`,
+        { method: "POST" }
+      ),
+      action === "acknowledge"
+        ? "Incident pris en charge."
+        : "Incident résolu."
+    );
+  }
+
+  async function addComment(id) {
+    const comment = window.prompt("Commentaire de suivi :");
+    if (!comment || !comment.trim()) return;
+
+    await run(
+      () => api(`/api/alerts/events/${id}/comments`, {
+        method: "POST",
+        body: JSON.stringify({ comment: comment.trim() }),
+      }),
+      "Commentaire enregistré."
+    );
+  }
+
+  const activeCount = events.filter(
+    event => event.status === "active"
+  ).length;
+
+  const acknowledgedCount = events.filter(
+    event => event.status === "acknowledged"
+  ).length;
+
+  const filteredEvents = events.filter(
+    event => statusFilter === "all" || event.status === statusFilter
+  );
+
+  return (
+    <div className="alerts-page">
+      <header className="alerts-heading">
+        <div>
+          <p className="alerts-eyebrow">ELK MONITORING SAAS</p>
+          <h1>Centre d'alertes</h1>
+          <p>
+            Surveillez les incidents détectés dans Elasticsearch
+            et configurez vos règles de surveillance.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="alerts-btn alerts-btn--outline"
+          disabled={busy}
+          onClick={() => run(refresh, "Données actualisées.")}
+        >
+          Actualiser
+        </button>
+      </header>
+
+      {error && (
+        <div className="alerts-message alerts-message--error" role="alert">
+          {error}
+        </div>
+      )}
+
+      {message && (
+        <div className="alerts-message alerts-message--success" role="status">
+          {message}
+        </div>
+      )}
+
+      <div className="alerts-stats">
+        <div className="alerts-stat">
+          <span>Incidents actifs</span>
+          <strong>{activeCount}</strong>
+        </div>
+        <div className="alerts-stat">
+          <span>Pris en charge</span>
+          <strong>{acknowledgedCount}</strong>
+        </div>
+        <div className="alerts-stat">
+          <span>Règles activées</span>
+          <strong>{rules.filter(rule => rule.enabled).length}</strong>
+        </div>
+        <div className="alerts-stat">
+          <span>Historique des incidents</span>
+          <strong>{events.length}</strong>
+        </div>
+      </div>
+
+      <div className="alerts-tabs" role="tablist">
+        <button
+          type="button"
+          className={activeTab === "events" ? "is-active" : ""}
+          onClick={() => setActiveTab("events")}
+        >
+          Incidents
+        </button>
+        <button
+          type="button"
+          className={activeTab === "rules" ? "is-active" : ""}
+          onClick={() => setActiveTab("rules")}
+        >
+          Règles de surveillance
+        </button>
+      </div>
+
+      {loading ? (
+        <p className="alerts-empty">Chargement des alertes...</p>
+      ) : activeTab === "events" ? (
+        <section className="alerts-panel">
+          <div className="alerts-panel-head">
+            <div>
+              <h2>Historique des incidents</h2>
+              <p>Les 100 incidents les plus récents.</p>
+            </div>
+            <select
+              value={statusFilter}
+              onChange={event => setStatusFilter(event.target.value)}
+              aria-label="Filtrer les incidents par statut"
+            >
+              <option value="all">Tous les statuts</option>
+              <option value="active">Actifs</option>
+              <option value="acknowledged">Pris en charge</option>
+              <option value="resolved">Résolus</option>
+            </select>
+          </div>
+
+          {filteredEvents.length === 0 ? (
+            <p className="alerts-empty">
+              Aucun incident pour ce filtre.
+            </p>
+          ) : (
+            <div className="alerts-table-scroll">
+              <table className="alerts-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Règle</th>
+                    <th>Gravité</th>
+                    <th>Logs</th>
+                    <th>Statut</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredEvents.map(item => (
+                    <tr key={item.id}>
+                      <td>{formatDate(item.created_at)}</td>
+                      <td>{item.rule_name}</td>
+                      <td><Severity value={item.severity} /></td>
+                      <td>{item.matched_logs}</td>
+                      <td>
+                        <span className={`alerts-status alerts-status--${item.status}`}>
+                          {STATES[item.status] || item.status}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="alerts-actions">
+                          {item.status === "active" && (
+                            <button
+                              disabled={busy}
+                              onClick={() => handleIncident(item.id, "acknowledge")}
+                            >
+                              Acquitter
+                            </button>
+                          )}
+                          {["active", "acknowledged"].includes(item.status) && (
+                            <button
+                              disabled={busy}
+                              onClick={() => handleIncident(item.id, "resolve")}
+                            >
+                              Résoudre
+                            </button>
+                          )}
+                          <button
+                            disabled={busy}
+                            onClick={() => addComment(item.id)}
+                          >
+                            Commenter
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ) : (
+        <div className="alerts-rules-layout">
+          <section className="alerts-panel">
+            <div className="alerts-panel-head">
+              <div>
+                <h2>{editingId ? "Modifier la règle" : "Nouvelle règle"}</h2>
+                <p>Définissez les conditions à surveiller.</p>
+              </div>
+            </div>
+
+            <form className="alerts-form" onSubmit={submitRule}>
+              <label>
+                Nom de la règle
+                <input
+                  required
+                  maxLength={120}
+                  value={form.name}
+                  onChange={event => updateForm("name", event.target.value)}
+                  placeholder="Ex. Latence API supérieure à 3 secondes"
+                />
+              </label>
+
+              <label>
+                Description
+                <textarea
+                  rows={2}
+                  maxLength={1000}
+                  value={form.description}
+                  onChange={event => updateForm("description", event.target.value)}
+                  placeholder="Description facultative"
+                />
+              </label>
+
+              <label>
+                Type de condition
+                <select
+                  value={form.rule_type}
+                  onChange={event => updateForm(
+                    "rule_type",
+                    event.target.value
+                  )}
+                >
+                  <option value="response_time">Temps de réponse</option>
+                  <option value="error_count">Nombre d'erreurs</option>
+                </select>
+              </label>
+
+              <div className="alerts-form-grid">
+                <label>
+                  {form.rule_type === "response_time"
+                    ? "Seuil (millisecondes)"
+                    : "Nombre minimum d'erreurs"}
+                  <input
+                    required
+                    type="number"
+                    min={1}
+                    step={form.rule_type === "error_count" ? 1 : "any"}
+                    value={form.threshold}
+                    onChange={event => updateForm("threshold", event.target.value)}
+                  />
+                </label>
+
+                <label>
+                  Fenêtre temporelle
+                  <select
+                    value={form.window_minutes}
+                    onChange={event => updateForm(
+                      "window_minutes",
+                      event.target.value
+                    )}
+                  >
+                    <option value="5">5 minutes</option>
+                    <option value="15">15 minutes</option>
+                    <option value="60">1 heure</option>
+                    <option value="1440">24 heures</option>
+                  </select>
+                </label>
+
+                <label>
+                  Gravité
+                  <select
+                    value={form.severity}
+                    onChange={event => updateForm("severity", event.target.value)}
+                  >
+                    {Object.entries(SEVERITIES).map(([key, label]) => (
+                      <option key={key} value={key}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+
+                <label>
+                  Cooldown (minutes)
+                  <input
+                    required
+                    type="number"
+                    min={1}
+                    max={1440}
+                    value={form.cooldown_minutes}
+                    onChange={event => updateForm(
+                      "cooldown_minutes",
+                      event.target.value
+                    )}
+                  />
+                </label>
+              </div>
+
+              <label>
+                Service surveillé (facultatif)
+                <input
+                  maxLength={120}
+                  value={form.service}
+                  onChange={event => updateForm("service", event.target.value)}
+                  placeholder="Vide = tous les services"
+                />
+              </label>
+
+              <label className="alerts-checkbox">
+                <input
+                  type="checkbox"
+                  checked={form.enabled}
+                  onChange={event => updateForm("enabled", event.target.checked)}
+                />
+                Activer la surveillance automatique
+              </label>
+
+              <div className="alerts-actions">
+                <button
+                  type="submit"
+                  className="alerts-btn alerts-btn--primary"
+                  disabled={busy}
+                >
+                  {editingId ? "Enregistrer" : "Créer la règle"}
+                </button>
+                {editingId && (
+                  <button
+                    type="button"
+                    className="alerts-btn alerts-btn--outline"
+                    onClick={resetForm}
+                  >
+                    Annuler
+                  </button>
+                )}
+              </div>
+            </form>
+          </section>
+
+          <section className="alerts-panel">
+            <div className="alerts-panel-head">
+              <div>
+                <h2>Règles enregistrées</h2>
+                <p>{rules.length} règle(s) configurée(s).</p>
+              </div>
+            </div>
+
+            {rules.length === 0 ? (
+              <p className="alerts-empty">Aucune règle enregistrée.</p>
+            ) : (
+              <div className="alerts-rule-list">
+                {rules.map(rule => (
+                  <article className="alerts-rule" key={rule.id}>
+                    <div className="alerts-rule-top">
+                      <strong>{rule.name}</strong>
+                      <Severity value={rule.severity} />
+                    </div>
+
+                    <p>{rule.description || "Aucune description."}</p>
+
+                    <div className="alerts-rule-meta">
+                      <span>
+                        {rule.rule_type === "response_time"
+                          ? `Temps de réponse > ${rule.threshold} ms`
+                          : `Au moins ${rule.threshold} erreur(s)`}
+                      </span>
+                      <span>{rule.window_minutes} min</span>
+                      <span>Service : {rule.service || "Tous"}</span>
+                      <span>
+                        {rule.enabled ? "● Active" : "○ Désactivée"}
+                      </span>
+                    </div>
+
+                    {testResults[rule.id] && (
+                      <p className="alerts-test-result">
+                        Dernier test :{" "}
+                        {testResults[rule.id].triggered
+                          ? "condition satisfaite"
+                          : "condition non satisfaite"}
+                        {" — "}
+                        {testResults[rule.id].matched_logs} log(s)
+                      </p>
+                    )}
+
+                    <div className="alerts-actions">
+                      <button disabled={busy} onClick={() => testRule(rule)}>
+                        Tester
+                      </button>
+                      <button disabled={busy} onClick={() => startEdit(rule)}>
+                        Modifier
+                      </button>
+                      <button disabled={busy} onClick={() => toggleRule(rule)}>
+                        {rule.enabled ? "Désactiver" : "Activer"}
+                      </button>
+                      <button
+                        className="alerts-danger-action"
+                        disabled={busy}
+                        onClick={() => deleteRule(rule)}
+                      >
+                        Supprimer
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      <p className="alerts-footnote">
+        Les incidents proviennent des règles évaluées par le worker.
+        Les tests de règles ne créent pas d'incident.
+      </p>
     </div>
   );
 }
