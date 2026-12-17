@@ -1,0 +1,11 @@
+services:
+  alert-worker:
+    image: elk-monitoring-saas-webapp:latest
+    restart: unless-stopped
+    command: ["python", "-m", "app.services.alert_worker"]
+    environment:
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+      MONGO_URI: mongodb://mongodb:27017/
+      REDIS_HOST: redis
+      UPLOAD_FOLDER: /app/uploads
+      ALERT_CHECK_INTERVAL_SECONDS: "30"
