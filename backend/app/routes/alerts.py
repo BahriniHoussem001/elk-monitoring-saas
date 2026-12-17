@@ -270,3 +270,83 @@ def delete_rule(rule_id):
     finally:
         if client is not None:
             client.close()
+
+
+@alerts_bp.route("/rules/<rule_id>/test", methods=["POST"])
+def test_alert_rule(rule_id):
+    """Tester les conditions sans créer d'incident."""
+    from app.services.alert_engine import evaluate_rule
+
+    oid = get_object_id(rule_id)
+    if oid is None:
+        return jsonify({"error": "Identifiant invalide."}), 400
+
+    client = None
+    try:
+        client, rules = collection()
+        rule = rules.find_one({"_id": oid})
+
+        if rule is None:
+            return jsonify({"error": "Règle introuvable."}), 404
+
+        return jsonify(evaluate_rule(rule, dry_run=True))
+    except Exception:
+        current_app.logger.exception("Test de règle impossible")
+        return jsonify({"error": "Evaluation indisponible."}), 503
+    finally:
+        if client is not None:
+            client.close()
+
+
+@alerts_bp.route("/rules/<rule_id>/evaluate", methods=["POST"])
+def evaluate_alert_rule(rule_id):
+    """Evaluer une règle activée et créer un incident si besoin."""
+    from app.services.alert_engine import evaluate_rule
+
+    oid = get_object_id(rule_id)
+    if oid is None:
+        return jsonify({"error": "Identifiant invalide."}), 400
+
+    client = None
+    try:
+        client, rules = collection()
+        rule = rules.find_one({"_id": oid})
+
+        if rule is None:
+            return jsonify({"error": "Règle introuvable."}), 404
+
+        return jsonify(evaluate_rule(rule, dry_run=False))
+    except Exception:
+        current_app.logger.exception("Evaluation de règle impossible")
+        return jsonify({"error": "Evaluation indisponible."}), 503
+    finally:
+        if client is not None:
+            client.close()
+
+
+@alerts_bp.route("/events", methods=["GET"])
+def list_alert_events():
+    """Lister les derniers incidents enregistrés."""
+    from app.services.alert_engine import (
+        mongo_collections,
+        serialize_event,
+    )
+
+    client = None
+    try:
+        client, _, events = mongo_collections()
+
+        records = list(
+            events.find().sort("created_at", -1).limit(100)
+        )
+
+        return jsonify({
+            "events": [serialize_event(item) for item in records],
+            "count": len(records),
+        })
+    except PyMongoError:
+        current_app.logger.exception("Historique alertes indisponible")
+        return jsonify({"error": "MongoDB indisponible."}), 503
+    finally:
+        if client is not None:
+            client.close()
