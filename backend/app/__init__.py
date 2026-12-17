@@ -1,3 +1,4 @@
+from app.routes.alerts import alerts_bp
 
 from flask import Flask
 from flask_smorest import Api
@@ -26,4 +27,5 @@ def create_app():
     api.register_blueprint(dashboard_bp)
     
 
+    api.register_blueprint(alerts_bp)
     return app
