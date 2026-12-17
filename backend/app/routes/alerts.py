@@ -350,3 +350,168 @@ def list_alert_events():
     finally:
         if client is not None:
             client.close()
+
+
+def _get_event_id(event_id):
+    """Convertir et verifier un identifiant d'incident."""
+    return get_object_id(event_id)
+
+
+def _update_event_status(event_id, target_status):
+    """Changer le statut et conserver une trace de la transition."""
+    from datetime import datetime, timezone
+
+    from app.services.alert_engine import (
+        mongo_collections,
+        serialize_event,
+    )
+
+    oid = _get_event_id(event_id)
+    if oid is None:
+        return jsonify({"error": "Identifiant invalide."}), 400
+
+    client = None
+
+    try:
+        client, _, events = mongo_collections()
+        now = datetime.now(timezone.utc)
+
+        allowed_previous = {
+            "acknowledged": ["active"],
+            "resolved": ["active", "acknowledged"],
+        }
+
+        existing = events.find_one({"_id": oid})
+
+        if existing is None:
+            return jsonify({"error": "Incident introuvable."}), 404
+
+        if existing.get("status") == target_status:
+            return jsonify(serialize_event(existing)), 200
+
+        if existing.get("status") not in allowed_previous[target_status]:
+            return jsonify({
+                "error": "Transition de statut non autorisee."
+            }), 409
+
+        change = events.find_one_and_update(
+            {
+                "_id": oid,
+                "status": {"$in": allowed_previous[target_status]},
+            },
+            {
+                "$set": {
+                    "status": target_status,
+                    "status_updated_at": now,
+                },
+                "$push": {
+                    "transitions": {
+                        "status": target_status,
+                        "at": now,
+                        "actor": "api_user",
+                    }
+                },
+            },
+            return_document=True,
+        )
+
+        if change is None:
+            return jsonify({
+                "error": "Incident modifie simultanement."
+            }), 409
+
+        return jsonify(serialize_event(change)), 200
+
+    except PyMongoError:
+        current_app.logger.exception(
+            "Mise a jour du statut de l'alerte impossible"
+        )
+        return jsonify({"error": "MongoDB indisponible."}), 503
+
+    finally:
+        if client is not None:
+            client.close()
+
+
+@alerts_bp.route(
+    "/events/<event_id>/acknowledge",
+    methods=["POST"],
+)
+def acknowledge_alert_event(event_id):
+    """Marquer une alerte active comme prise en charge."""
+    return _update_event_status(event_id, "acknowledged")
+
+
+@alerts_bp.route(
+    "/events/<event_id>/resolve",
+    methods=["POST"],
+)
+def resolve_alert_event(event_id):
+    """Marquer une alerte comme resolue."""
+    return _update_event_status(event_id, "resolved")
+
+
+@alerts_bp.route(
+    "/events/<event_id>/comments",
+    methods=["POST"],
+)
+def comment_alert_event(event_id):
+    """Ajouter un commentaire de suivi a un incident."""
+    from datetime import datetime, timezone
+
+    from app.services.alert_engine import mongo_collections
+
+    oid = _get_event_id(event_id)
+    if oid is None:
+        return jsonify({"error": "Identifiant invalide."}), 400
+
+    payload = request.get_json(silent=True)
+
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Objet JSON attendu."}), 400
+
+    comment = payload.get("comment")
+
+    if not isinstance(comment, str):
+        return jsonify({"error": "Commentaire invalide."}), 400
+
+    comment = comment.strip()
+
+    if not (1 <= len(comment) <= 1000):
+        return jsonify({
+            "error": "Commentaire entre 1 et 1000 caracteres."
+        }), 400
+
+    client = None
+
+    try:
+        client, _, events = mongo_collections()
+
+        entry = {
+            "text": comment,
+            "at": datetime.now(timezone.utc),
+            "actor": "api_user",
+        }
+
+        result = events.update_one(
+            {"_id": oid},
+            {"$push": {"comments": entry}},
+        )
+
+        if result.matched_count == 0:
+            return jsonify({"error": "Incident introuvable."}), 404
+
+        return jsonify({
+            "message": "Commentaire enregistre.",
+            "comment": comment,
+        }), 201
+
+    except PyMongoError:
+        current_app.logger.exception(
+            "Enregistrement du commentaire impossible"
+        )
+        return jsonify({"error": "MongoDB indisponible."}), 503
+
+    finally:
+        if client is not None:
+            client.close()
