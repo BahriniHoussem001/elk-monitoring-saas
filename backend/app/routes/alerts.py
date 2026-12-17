@@ -378,7 +378,7 @@ def _update_event_status(event_id, target_status):
 
         allowed_previous = {
             "acknowledged": ["active"],
-            "resolved": ["active", "acknowledged"],
+            "resolved": ["active", "acknowledged", "snoozed"],
         }
 
         existing = events.find_one({"_id": oid})
@@ -512,6 +512,78 @@ def comment_alert_event(event_id):
         )
         return jsonify({"error": "MongoDB indisponible."}), 503
 
+    finally:
+        if client is not None:
+            client.close()
+
+
+@alerts_bp.route("/events/<event_id>/snooze", methods=["POST"])
+def snooze_alert_event(event_id):
+    """Suspendre un incident pour 5, 15 ou 60 minutes."""
+    from datetime import datetime, timedelta, timezone
+    from app.services.alert_engine import (
+        mongo_collections,
+        serialize_event,
+    )
+
+    oid = get_object_id(event_id)
+    if oid is None:
+        return jsonify({"error": "Identifiant invalide."}), 400
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Objet JSON attendu."}), 400
+
+    minutes = payload.get("minutes")
+    if type(minutes) is not int or minutes not in (5, 15, 60):
+        return jsonify({
+            "error": "Choisir 5, 15 ou 60 minutes."
+        }), 400
+
+    client = None
+    try:
+        client, _, events = mongo_collections()
+
+        now = datetime.now(timezone.utc)
+        until = now + timedelta(minutes=minutes)
+
+        updated = events.find_one_and_update(
+            {
+                "_id": oid,
+                "status": {"$in": ["active", "acknowledged"]},
+            },
+            {
+                "$set": {
+                    "status": "snoozed",
+                    "snoozed_until": until,
+                    "status_updated_at": now,
+                },
+                "$push": {
+                    "transitions": {
+                        "status": "snoozed",
+                        "at": now,
+                        "actor": "api_user",
+                        "minutes": minutes,
+                    }
+                },
+            },
+            return_document=True,
+        )
+
+        if updated is None:
+            if events.find_one({"_id": oid}) is None:
+                return jsonify({
+                    "error": "Incident introuvable."
+                }), 404
+            return jsonify({
+                "error": "Suspension non autorisee."
+            }), 409
+
+        return jsonify(serialize_event(updated)), 200
+
+    except PyMongoError:
+        current_app.logger.exception("Erreur suspension alerte")
+        return jsonify({"error": "MongoDB indisponible."}), 503
     finally:
         if client is not None:
             client.close()

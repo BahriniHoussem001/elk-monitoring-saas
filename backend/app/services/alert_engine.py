@@ -36,6 +36,10 @@ def serialize_event(event):
         "matched_logs": event["matched_logs"],
         "threshold": event["threshold"],
         "rule_type": event["rule_type"],
+        "snoozed_until": (
+            as_utc(event["snoozed_until"]).isoformat()
+            if event.get("snoozed_until") else None
+        ),
         "created_at": as_utc(event["created_at"]).isoformat(),
         "last_triggered_at": as_utc(
             event["last_triggered_at"]
@@ -147,6 +151,49 @@ def evaluate_rule(rule, dry_run=False):
 
     try:
         rule_id = str(rule["_id"])
+
+        # Suspension : ne pas recreer un incident suspendu.
+        snoozed = events.find_one(
+            {"rule_id": rule_id, "status": "snoozed"},
+            sort=[("last_triggered_at", -1)],
+        )
+
+        if snoozed is not None:
+            until = as_utc(snoozed["snoozed_until"])
+            current_time = now_utc()
+
+            if current_time < until:
+                result["reason"] = "snoozed"
+                result["incident"] = serialize_event(snoozed)
+                return result
+
+            resumed = events.find_one_and_update(
+                {
+                    "_id": snoozed["_id"],
+                    "status": "snoozed",
+                },
+                {
+                    "$set": {
+                        "status": "active",
+                        "status_updated_at": current_time,
+                    },
+                    "$unset": {"snoozed_until": ""},
+                    "$push": {
+                        "transitions": {
+                            "status": "active",
+                            "at": current_time,
+                            "actor": "alert_worker",
+                            "reason": "snooze_expired",
+                        }
+                    },
+                },
+                return_document=True,
+            )
+
+            if resumed is not None:
+                result["reason"] = "snooze_expired"
+                result["incident"] = serialize_event(resumed)
+                return result
 
         existing = events.find_one({
             "rule_id": rule_id,

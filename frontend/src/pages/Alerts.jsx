@@ -26,6 +26,7 @@ const SEVERITIES = {
 const STATES = {
   active: "Active",
   acknowledged: "Prise en charge",
+  snoozed: "Suspendue",
   resolved: "Résolue",
 };
 
@@ -251,6 +252,31 @@ export default function Alerts() {
     );
   }
 
+
+  async function handleSnooze(id) {
+    const answer = window.prompt(
+      "Suspendre pendant combien de minutes ? (5, 15 ou 60)",
+      "15"
+    );
+
+    if (answer === null) return;
+
+    const minutes = Number(answer);
+
+    if (![5, 15, 60].includes(minutes)) {
+      setError("Choisissez 5, 15 ou 60 minutes.");
+      return;
+    }
+
+    await run(
+      () => api(`/api/alerts/events/${id}/snooze`, {
+        method: "POST",
+        body: JSON.stringify({ minutes }),
+      }),
+      `Incident suspendu pendant ${minutes} minutes.`
+    );
+  }
+
   async function addComment(id) {
     const comment = window.prompt("Commentaire de suivi :");
     if (!comment || !comment.trim()) return;
@@ -362,6 +388,7 @@ export default function Alerts() {
               <option value="all">Tous les statuts</option>
               <option value="active">Actifs</option>
               <option value="acknowledged">Pris en charge</option>
+              <option value="snoozed">Suspendus</option>
               <option value="resolved">Résolus</option>
             </select>
           </div>
@@ -408,9 +435,17 @@ export default function Alerts() {
                           {["active", "acknowledged"].includes(item.status) && (
                             <button
                               disabled={busy}
+                              onClick={() => handleSnooze(item.id)}
+                            >
+                              Suspendre
+                            </button>
+                          )}
+                          {["active", "acknowledged", "snoozed"].includes(item.status) && (
+                            <button
+                              disabled={busy}
                               onClick={() => handleIncident(item.id, "resolve")}
                             >
-                              Résoudre
+                              R?soudre
                             </button>
                           )}
                           <button

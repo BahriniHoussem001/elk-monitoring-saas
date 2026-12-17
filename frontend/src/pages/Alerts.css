@@ -222,3 +222,7 @@
     max-width: none;
   }
 }
+.alerts-status--snoozed {
+  background: #fff4d6;
+  color: #875600;
+}
