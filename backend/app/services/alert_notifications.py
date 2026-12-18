@@ -71,13 +71,17 @@ def send_webhook(event):
     return "sent"
 
 
-def send_email(event):
+def send_email(event, recipients_override=None):
     """Envoyer une notification par SMTP."""
     host = _env("ALERT_SMTP_HOST")
     sender = _env("ALERT_EMAIL_FROM")
     recipients = [
         value.strip()
-        for value in _env("ALERT_EMAIL_TO").split(",")
+        for value in (
+            recipients_override
+            if recipients_override is not None
+            else _env("ALERT_EMAIL_TO")
+        ).split(",")
         if value.strip()
     ]
 
@@ -108,12 +112,15 @@ def send_email(event):
     message = EmailMessage()
     message["From"] = sender
     message["To"] = ", ".join(recipients)
+
     message["Subject"] = (
-        "[ELK Alert] "
+        f"[ELK Alert - Level {event.get('escalation_level', 1)}] "
         + payload["severity"].upper()
         + " - "
         + payload["rule_name"]
     )
+
+
 
     message.set_content(
         "Nouvel incident detecte dans ELK Monitoring SaaS.\n\n"

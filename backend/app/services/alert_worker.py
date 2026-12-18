@@ -12,7 +12,8 @@ from app.services.alert_engine import (
 )
 from app.services.alert_delivery import evaluate_rule_with_notifications
 from app.services.alert_retry import retry_due_notifications
-
+from app.services.alert_escalation import escalate_due_incidents
+from app.services.alert_escalation import notify_due_escalations
 
 INTERVAL_SECONDS = max(
     5,
@@ -31,8 +32,9 @@ def stop_worker(signum, frame):
     )
 
 
+
 def check_rules():
-    """Evaluer toutes les règles activées une seule fois."""
+    """Evaluer les regles, les notifications et les escalades."""
 
     app = create_app()
     failures = 0
@@ -54,9 +56,13 @@ def check_rules():
             flush=True,
         )
 
+        # 1. Evaluation des regles actives
         for rule in active_rules:
             try:
-                result = evaluate_rule_with_notifications(rule, dry_run=False)
+                result = evaluate_rule_with_notifications(
+                    rule,
+                    dry_run=False,
+                )
                 checked += 1
 
                 print(
@@ -71,20 +77,48 @@ def check_rules():
                     flush=True,
                 )
 
-            except Exception as exc:
+            except Exception:
                 failures += 1
                 app.logger.exception(
                     "Echec de la regle %s",
                     rule.get("name"),
                 )
+
+        # 2. Retry des notifications en echec
         try:
             retry_due_notifications()
-        except Exception:
-            print('Alert notification retry failed', flush=True)
 
+        except Exception:
+            failures += 1
+            app.logger.exception(
+                "Echec du retry des notifications"
+            )
+
+        # 3. Escalade automatique des incidents
+
+        # 4. Notifications des escalades
+        try:
+            notification_stats = notify_due_escalations()
+
+            if notification_stats["sent"]:
+                print(
+                    "[ALERT WORKER] Notifications d'escalade :",
+                    notification_stats["sent"],
+                    "envoyee(s).",
+                    flush=True,
+                )
+
+        except Exception:
+            failures += 1
+            app.logger.exception(
+                "Echec des notifications d'escalade"
+            )
+
+
+        # 4. Resume du cycle
         print(
             f"[ALERT WORKER] Cycle termine : "
-            f"{checked} reussie(s), "
+            f"{checked} regle(s) evaluee(s), "
             f"{failures} echec(s).",
             flush=True,
         )
