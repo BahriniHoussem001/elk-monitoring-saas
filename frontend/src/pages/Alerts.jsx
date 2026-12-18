@@ -29,7 +29,7 @@ const STATES = {
   active: "Active",
   acknowledged: "Prise en charge",
   snoozed: "Suspendue",
-  resolved: "RÃ©solue",
+  resolved: "Résolue",
 };
 
 async function api(path, options = {}) {
@@ -71,8 +71,11 @@ function Severity({ value }) {
 }
 
 export default function Alerts() {
-  const [rules, setRules] = useState([]);
-  const [events, setEvents] = useState([]);
+
+const [rules, setRules] = useState([]);
+const [events, setEvents] = useState([]);
+const [statistics, setStatistics] = useState(null);
+
 
   const [form, setForm] = useState(INITIAL_FORM);
   const [editingId, setEditingId] = useState(null);
@@ -191,7 +194,7 @@ export default function Alerts() {
           body: JSON.stringify(payload),
         }
       ),
-      editingId ? "RÃ¨gle modifiÃ©e." : "RÃ¨gle crÃ©Ã©e."
+      editingId ? "Régle modifiée." : "Régle créée."
     );
 
     if (successful) resetForm();
@@ -203,12 +206,12 @@ export default function Alerts() {
         method: "PATCH",
         body: JSON.stringify({ enabled: !rule.enabled }),
       }),
-      rule.enabled ? "RÃ¨gle dÃ©sactivÃ©e." : "RÃ¨gle activÃ©e."
+      rule.enabled ? "Régle désactivée." : "Régle activée."
     );
   }
 
   async function deleteRule(rule) {
-    if (!window.confirm(`Supprimer la rÃ¨gle Â« ${rule.name} Â» ?`)) {
+    if (!window.confirm(`Supprimer la régle Â« ${rule.name} Â» ?`)) {
       return;
     }
 
@@ -216,7 +219,7 @@ export default function Alerts() {
       () => api(`/api/alerts/rules/${rule.id}`, {
         method: "DELETE",
       }),
-      "RÃ¨gle supprimÃ©e."
+      "Régle supprimée."
     );
 
     if (editingId === rule.id) resetForm();
@@ -240,8 +243,8 @@ export default function Alerts() {
 
       notify(
         result.triggered
-          ? `Test positif : ${result.matched_logs} log(s) correspondant(s). Aucun incident crÃ©Ã©.`
-          : "Test nÃ©gatif : aucune condition de dÃ©clenchement dÃ©tectÃ©e."
+          ? `Test positif : ${result.matched_logs} log(s) correspondant(s). Aucun incident créé.`
+          : "Test négatif : aucune condition de déclenchement détectée."
       );
     } catch (err) {
       setError(err.message);
@@ -258,7 +261,7 @@ export default function Alerts() {
       ),
       action === "acknowledge"
         ? "Incident pris en charge."
-        : "Incident rÃ©solu."
+        : "Incident résolu."
     );
   }
 
@@ -296,7 +299,7 @@ export default function Alerts() {
         method: "POST",
         body: JSON.stringify({ comment: comment.trim() }),
       }),
-      "Commentaire enregistrÃ©."
+      "Commentaire enregistré."
     );
   }
 
@@ -319,15 +322,15 @@ export default function Alerts() {
           <p className="alerts-eyebrow">ELK MONITORING SAAS</p>
           <h1>Centre d'alertes</h1>
           <p>
-            Surveillez les incidents dÃ©tectÃ©s dans Elasticsearch
-            et configurez vos rÃ¨gles de surveillance.
+            Surveillez les incidents détectés dans Elasticsearch
+            et configurez vos régles de surveillance.
           </p>
         </div>
         <button
           type="button"
           className="alerts-btn alerts-btn--outline"
           disabled={busy}
-          onClick={() => run(refresh, "DonnÃ©es actualisÃ©es.")}
+          onClick={() => run(refresh, "Données actualisées.")}
         >
           Actualiser
         </button>
@@ -355,7 +358,7 @@ export default function Alerts() {
           <strong>{acknowledgedCount}</strong>
         </div>
         <div className="alerts-stat">
-          <span>RÃ¨gles activÃ©es</span>
+          <span>Régles activées</span>
           <strong>{rules.filter(rule => rule.enabled).length}</strong>
         </div>
         <div className="alerts-stat">
@@ -471,7 +474,7 @@ export default function Alerts() {
           className={activeTab === "rules" ? "is-active" : ""}
           onClick={() => setActiveTab("rules")}
         >
-          RÃ¨gles de surveillance
+          Régles de surveillance
         </button>
       </div>
 
@@ -482,7 +485,7 @@ export default function Alerts() {
           <div className="alerts-panel-head">
             <div>
               <h2>Historique des incidents</h2>
-              <p>Les 100 incidents les plus rÃ©cents.</p>
+              <p>Les 100 incidents les plus récents.</p>
             </div>
             <select
               value={statusFilter}
@@ -493,7 +496,7 @@ export default function Alerts() {
               <option value="active">Actifs</option>
               <option value="acknowledged">Pris en charge</option>
               <option value="snoozed">Suspendus</option>
-              <option value="resolved">RÃ©solus</option>
+              <option value="resolved">Résolus</option>
             </select>
           </div>
 
@@ -507,8 +510,8 @@ export default function Alerts() {
                 <thead>
                   <tr>
                     <th>Date</th>
-                    <th>RÃ¨gle</th>
-                    <th>GravitÃ©</th>
+                    <th>Régle</th>
+                    <th>Gravité</th>
                     <th>Logs</th>
                     <th>Statut</th>
                     <th>Actions</th>
@@ -549,7 +552,7 @@ export default function Alerts() {
                               disabled={busy}
                               onClick={() => handleIncident(item.id, "resolve")}
                             >
-                              R?soudre
+                              Résoudre
                             </button>
                           )}
                           <button
@@ -572,20 +575,20 @@ export default function Alerts() {
           <section className="alerts-panel">
             <div className="alerts-panel-head">
               <div>
-                <h2>{editingId ? "Modifier la rÃ¨gle" : "Nouvelle rÃ¨gle"}</h2>
-                <p>DÃ©finissez les conditions Ã  surveiller.</p>
+                <h2>{editingId ? "Modifier la régle" : "Nouvelle régle"}</h2>
+                <p>Définissez les conditions à  surveiller.</p>
               </div>
             </div>
 
             <form className="alerts-form" onSubmit={submitRule}>
               <label>
-                Nom de la rÃ¨gle
+                Nom de la régle
                 <input
                   required
                   maxLength={120}
                   value={form.name}
                   onChange={event => updateForm("name", event.target.value)}
-                  placeholder="Ex. Latence API supÃ©rieure Ã  3 secondes"
+                  placeholder="Ex. Latence API supérieure à  3 secondes"
                 />
               </label>
 
@@ -609,11 +612,11 @@ export default function Alerts() {
                     event.target.value
                   )}
                 >
-                  <option value="response_time">Temps de rÃ©ponse</option>
+                  <option value="response_time">Temps de réponse</option>
                   <option value="error_count">Nombre d'erreurs</option>
                   <option value="regex">Motif Regex</option>
                   <option value="silence">Absence de logs</option>
-                  <option value="custom_query">RequÃªte Elasticsearch (JSON)</option>
+                  <option value="custom_query">Requéte Elasticsearch (JSON)</option>
                 </select>
               </label>
 
@@ -633,7 +636,7 @@ export default function Alerts() {
               )}
               {form.rule_type === "custom_query" && (
   <label>
-    RequÃªte Elasticsearch (Query DSL)
+    Requéte Elasticsearch (Query DSL)
     <textarea
       required
       rows={8}
@@ -651,7 +654,7 @@ export default function Alerts() {
     />
     <small>
       Saisir uniquement la condition Query DSL.
-      Le seuil et la fenÃªtre temporelle sont configurÃ©s sÃ©parÃ©ment.
+      Le seuil et la fenétre temporelle sont configurés séparément.
     </small>
   </label>
 )}
@@ -665,7 +668,7 @@ export default function Alerts() {
                     ? "Nombre minimum d'erreurs"
                     : form.rule_type === "custom_query"
                     ? "Nombre minimum de logs correspondants"
-                    : "Seuil (non utilisÃ© pour ce type)"}
+                    : "Seuil (non utilisé pour ce type)"}
 
                   <input
                     required
@@ -678,7 +681,7 @@ export default function Alerts() {
                 </label>
 
                 <label>
-                  FenÃªtre temporelle
+                  Fenétre temporelle
                   <select
                     value={form.window_minutes}
                     onChange={event => updateForm(
@@ -694,7 +697,7 @@ export default function Alerts() {
                 </label>
 
                 <label>
-                  GravitÃ©
+                  Gravité
                   <select
                     value={form.severity}
                     onChange={event => updateForm("severity", event.target.value)}
@@ -722,7 +725,7 @@ export default function Alerts() {
               </div>
 
               <label>
-                Service surveillÃ© (facultatif)
+                Service surveillé (facultatif)
                 <input
                   maxLength={120}
                   value={form.service}
@@ -746,7 +749,7 @@ export default function Alerts() {
                   className="alerts-btn alerts-btn--primary"
                   disabled={busy}
                 >
-                  {editingId ? "Enregistrer" : "CrÃ©er la rÃ¨gle"}
+                  {editingId ? "Enregistrer" : "Créer la régle"}
                 </button>
                 {editingId && (
                   <button
@@ -764,13 +767,13 @@ export default function Alerts() {
           <section className="alerts-panel">
             <div className="alerts-panel-head">
               <div>
-                <h2>RÃ¨gles enregistrÃ©es</h2>
-                <p>{rules.length} rÃ¨gle(s) configurÃ©e(s).</p>
+                <h2>Régles enregistrées</h2>
+                <p>{rules.length} régle(s) configurée(s).</p>
               </div>
             </div>
 
             {rules.length === 0 ? (
-              <p className="alerts-empty">Aucune rÃ¨gle enregistrÃ©e.</p>
+              <p className="alerts-empty">Aucune régle enregistrée.</p>
             ) : (
               <div className="alerts-rule-list">
                 {rules.map(rule => (
@@ -791,13 +794,13 @@ export default function Alerts() {
                           : rule.rule_type === "regex"
                           ? `Regex : ${rule.pattern}`
                           : rule.rule_type === "custom_query"
-                            ? `RequÃªte JSON : au moins ${rule.threshold} log(s)`
+                            ? `Requéte JSON : au moins ${rule.threshold} log(s)`
                           : "Absence de logs"}
                       </span>
                       <span>{rule.window_minutes} min</span>
                       <span>Service : {rule.service || "Tous"}</span>
                       <span>
-                        {rule.enabled ? "â— Active" : "â—‹ DÃ©sactivÃ©e"}
+                        {rule.enabled ? "â— Active" : "â—‹ Désactivée"}
                       </span>
                     </div>
 
@@ -820,7 +823,7 @@ export default function Alerts() {
                         Modifier
                       </button>
                       <button disabled={busy} onClick={() => toggleRule(rule)}>
-                        {rule.enabled ? "DÃ©sactiver" : "Activer"}
+                        {rule.enabled ? "Désactiver" : "Activer"}
                       </button>
                       <button
                         className="alerts-danger-action"
@@ -839,8 +842,8 @@ export default function Alerts() {
       )}
 
       <p className="alerts-footnote">
-        Les incidents proviennent des rÃ¨gles Ã©valuÃ©es par le worker.
-        Les tests de rÃ¨gles ne crÃ©ent pas d'incident.
+        Les incidents proviennent des régles évaluées par le worker.
+        Les tests de régles ne créent pas d'incident.
       </p>
     </div>
   );
