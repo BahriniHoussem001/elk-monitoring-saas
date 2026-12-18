@@ -617,3 +617,16 @@ def snooze_alert_event(event_id):
     finally:
         if client is not None:
             client.close()
+
+# ============================================================
+# GET /api/alerts/statistics
+# Statistiques du dashboard des alertes
+# ============================================================
+
+@alerts_bp.route("/statistics", methods=["GET"])
+def alert_statistics():
+    """Retourner les statistiques des incidents."""
+
+    from app.services.alert_statistics import get_alert_statistics
+
+    return get_alert_statistics()

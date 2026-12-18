@@ -73,6 +73,7 @@ function Severity({ value }) {
 export default function Alerts() {
   const [rules, setRules] = useState([]);
   const [events, setEvents] = useState([]);
+
   const [form, setForm] = useState(INITIAL_FORM);
   const [editingId, setEditingId] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -83,15 +84,20 @@ export default function Alerts() {
   const [activeTab, setActiveTab] = useState("events");
   const [statusFilter, setStatusFilter] = useState("all");
 
+
   const refresh = useCallback(async () => {
-    const [ruleData, eventData] = await Promise.all([
+    const [ruleData, eventData, statisticsData] = await Promise.all([
       api("/api/alerts/rules"),
       api("/api/alerts/events"),
+      api("/api/alerts/statistics"),
     ]);
 
     setRules(ruleData.rules || []);
     setEvents(eventData.events || []);
+    setStatistics(statisticsData);
   }, []);
+
+
 
   useEffect(() => {
     let cancelled = false;
@@ -357,6 +363,100 @@ export default function Alerts() {
           <strong>{events.length}</strong>
         </div>
       </div>
+
+{statistics && (
+  <section className="alerts-panel">
+    <div className="alerts-panel-head">
+      <div>
+        <h2>Statistiques des alertes</h2>
+        <p>Analyse des incidents et temps de résolution.</p>
+      </div>
+    </div>
+
+    <div className="alerts-stats">
+      <div className="alerts-stat">
+        <span>Total des alertes</span>
+        <strong>{statistics.total_alerts}</strong>
+      </div>
+
+      <div className="alerts-stat">
+        <span>Incidents résolus</span>
+        <strong>{statistics.resolved_alerts}</strong>
+      </div>
+
+      <div className="alerts-stat">
+        <span>MTTR — Temps moyen de résolution</span>
+        <strong>
+          {statistics.mttr_minutes == null
+            ? "—"
+            : `${statistics.mttr_minutes.toFixed(1)} min`}
+        </strong>
+        <small>
+          {statistics.mttr_sample_size} incident(s) mesuré(s)
+        </small>
+      </div>
+    </div>
+
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+        gap: "1rem",
+      }}
+    >
+      <div>
+        <h3>Alertes par jour — 7 derniers jours</h3>
+        <div className="alerts-table-scroll">
+          <table className="alerts-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Nombre d'alertes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {statistics.alerts_per_day.map(day => (
+                <tr key={day.date}>
+                  <td>{day.date}</td>
+                  <td>{day.count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div>
+        <h3>Top 10 des règles les plus fréquentes</h3>
+        {statistics.top_rules.length === 0 ? (
+          <p className="alerts-empty">
+            Aucune alerte enregistrée.
+          </p>
+        ) : (
+          <div className="alerts-table-scroll">
+            <table className="alerts-table">
+              <thead>
+                <tr>
+                  <th>Règle</th>
+                  <th>Occurrences</th>
+                </tr>
+              </thead>
+              <tbody>
+                {statistics.top_rules.map(rule => (
+                  <tr key={rule.name}>
+                    <td>{rule.name}</td>
+                    <td>{rule.count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  </section>
+)}
+
 
       <div className="alerts-tabs" role="tablist">
         <button
