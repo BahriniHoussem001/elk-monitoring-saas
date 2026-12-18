@@ -35,19 +35,21 @@ def collection():
     return client, client["elk_monitoring"]["alert_rules"]
 
 
+
 def serialize_rule(rule):
     return {
         "id": str(rule["_id"]),
         "name": rule["name"],
         "description": rule.get("description", ""),
         "rule_type": rule["rule_type"],
-        "pattern": rule.get("pattern", ""),
         "threshold": rule["threshold"],
         "window_minutes": rule["window_minutes"],
         "severity": rule["severity"],
         "service": rule.get("service", ""),
         "enabled": rule.get("enabled", False),
         "cooldown_minutes": rule.get("cooldown_minutes", 15),
+        "pattern": rule.get("pattern", ""),
+        "query": rule.get("query", {"match_all": {}}),
         "created_at": rule["created_at"].isoformat(),
         "updated_at": rule["updated_at"].isoformat(),
     }
@@ -58,9 +60,10 @@ def validate_payload(data, existing=None):
         raise ValueError("Un objet JSON est attendu.")
 
     allowed = {
-        "name", "description", "rule_type", "threshold",
-        "window_minutes", "severity", "service",
-        "enabled", "cooldown_minutes", "pattern",
+        "name", "description", "rule_type",
+        "threshold", "window_minutes", "severity",
+        "service", "enabled", "cooldown_minutes",
+        "pattern", "query",
     }
 
     unknown = set(data) - allowed
@@ -80,6 +83,7 @@ def validate_payload(data, existing=None):
         "enabled": False,
         "cooldown_minutes": 15,
         "pattern": "",
+        "query": {"match_all": {}},
     }
 
     if existing:
@@ -90,16 +94,16 @@ def validate_payload(data, existing=None):
     values.update(data)
 
     if not isinstance(values["name"], str):
-        raise ValueError("Le nom doit être une chaîne.")
+        raise ValueError("Le nom doit etre une chaine.")
 
     values["name"] = values["name"].strip()
 
     if not values["name"] or len(values["name"]) > 120:
-        raise ValueError("Le nom doit contenir entre 1 et 120 caractères.")
+        raise ValueError("Nom invalide : 1 a 120 caracteres.")
 
     for key in ("description", "service"):
         if not isinstance(values[key], str):
-            raise ValueError(f"Le champ {key} doit être une chaîne.")
+            raise ValueError(f"Le champ {key} doit etre un texte.")
         values[key] = values[key].strip()
 
     if len(values["description"]) > 1000:
@@ -108,39 +112,42 @@ def validate_payload(data, existing=None):
     if len(values["service"]) > 120:
         raise ValueError("Nom du service trop long.")
 
-    if values["rule_type"] not in (set(RULE_TYPES) | {"regex", "silence"}):
-        raise ValueError("Type de règle non pris en charge.")
+    supported_types = set(RULE_TYPES) | {
+        "regex", "silence", "custom_query"
+    }
+
+    if values["rule_type"] not in supported_types:
+        raise ValueError("Type de regle non pris en charge.")
 
     if values["severity"] not in SEVERITIES:
-        raise ValueError("Gravité invalide.")
+        raise ValueError("Gravite invalide.")
 
     if type(values["threshold"]) not in (int, float):
-        raise ValueError("Le seuil doit être numérique.")
+        raise ValueError("Le seuil doit etre numerique.")
 
     if not (0 < values["threshold"] <= 100000000):
-        raise ValueError("Le seuil doit être strictement positif.")
+        raise ValueError("Le seuil doit etre positif.")
 
     if (
         type(values["window_minutes"]) is not int
         or values["window_minutes"] not in WINDOWS
     ):
-        raise ValueError("Fenêtre autorisée : 5, 15, 60 ou 1440 minutes.")
+        raise ValueError(
+            "Fenetre autorisee : 5, 15, 60 ou 1440 minutes."
+        )
 
     if (
         type(values["cooldown_minutes"]) is not int
         or not (1 <= values["cooldown_minutes"] <= 1440)
     ):
-        raise ValueError("Cooldown compris entre 1 et 1440 minutes.")
+        raise ValueError("Cooldown invalide.")
 
     if type(values["enabled"]) is not bool:
-        raise ValueError("Le champ enabled doit être un booléen.")
+        raise ValueError("Le champ enabled doit etre un booleen.")
 
-    if (
-        values["rule_type"] == "error_count"
-        and not float(values["threshold"]).is_integer()
-    ):
-        raise ValueError("Un nombre d'erreurs doit être entier.")
-
+    if values["rule_type"] == "error_count":
+        if not float(values["threshold"]).is_integer():
+            raise ValueError("Le nombre d'erreurs doit etre entier.")
 
     if not isinstance(values["pattern"], str):
         raise ValueError("Le motif doit etre un texte.")
@@ -153,7 +160,16 @@ def validate_payload(data, existing=None):
     if values["rule_type"] == "regex" and not values["pattern"]:
         raise ValueError("Motif Regex obligatoire.")
 
+    if values["rule_type"] == "custom_query":
+        from app.services.alert_query import validate_alert_query
+
+        values["query"] = validate_alert_query(values["query"])
+
+    else:
+        values["query"] = {"match_all": {}}
+
     return values
+
 
 
 def get_object_id(value):

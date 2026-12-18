@@ -49,6 +49,16 @@ def serialize_event(event):
 
 def elasticsearch_match_count(rule):
     """Compter les événements répondant à une règle."""
+
+    if rule["rule_type"] == "custom_query":
+        from app.services.alert_query import count_custom_query
+
+        return count_custom_query(
+            rule["query"],
+            rule["window_minutes"],
+            rule.get("service", ""),
+        )
+
     end = now_utc()
     start = end - timedelta(minutes=rule["window_minutes"])
 
@@ -145,7 +155,7 @@ def evaluate_rule(rule, dry_run=False):
 
     if rule["rule_type"] == "response_time":
         triggered = count > 0
-    elif rule["rule_type"] == "error_count":
+    elif rule["rule_type"] in ("error_count", "custom_query"):
         triggered = count >= rule["threshold"]
     elif rule["rule_type"] == "regex":
         triggered = count > 0
