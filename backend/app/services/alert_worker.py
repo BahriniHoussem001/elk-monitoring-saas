@@ -11,6 +11,7 @@ from app.services.alert_engine import (
     mongo_collections,
 )
 from app.services.alert_delivery import evaluate_rule_with_notifications
+from app.services.alert_retry import retry_due_notifications
 
 
 INTERVAL_SECONDS = max(
@@ -76,6 +77,10 @@ def check_rules():
                     "Echec de la regle %s",
                     rule.get("name"),
                 )
+        try:
+            retry_due_notifications()
+        except Exception:
+            print('Alert notification retry failed', flush=True)
 
         print(
             f"[ALERT WORKER] Cycle termine : "
