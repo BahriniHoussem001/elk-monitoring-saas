@@ -10,6 +10,7 @@ from app.services.alert_engine import (
     evaluate_rule,
     mongo_collections,
 )
+from app.services.alert_delivery import evaluate_rule_with_notifications
 
 
 INTERVAL_SECONDS = max(
@@ -54,7 +55,7 @@ def check_rules():
 
         for rule in active_rules:
             try:
-                result = evaluate_rule(rule, dry_run=False)
+                result = evaluate_rule_with_notifications(rule, dry_run=False)
                 checked += 1
 
                 print(
