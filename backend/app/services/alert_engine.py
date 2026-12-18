@@ -96,6 +96,19 @@ def elasticsearch_match_count(rule):
             }
         })
 
+    elif rule["rule_type"] == "regex":
+        filters.append({
+            "regexp": {
+                "message.keyword": {
+                    "value": ".*(" + rule["pattern"] + ").*",
+                    "case_insensitive": True,
+                }
+            }
+        })
+
+    elif rule["rule_type"] == "silence":
+        pass
+
     else:
         raise ValueError("Type de règle inconnu.")
 
@@ -132,8 +145,14 @@ def evaluate_rule(rule, dry_run=False):
 
     if rule["rule_type"] == "response_time":
         triggered = count > 0
-    else:
+    elif rule["rule_type"] == "error_count":
         triggered = count >= rule["threshold"]
+    elif rule["rule_type"] == "regex":
+        triggered = count > 0
+    elif rule["rule_type"] == "silence":
+        triggered = count == 0
+    else:
+        raise ValueError("Type de regle inconnu.")
 
     result = {
         "triggered": triggered,

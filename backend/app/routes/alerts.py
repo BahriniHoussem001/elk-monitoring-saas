@@ -41,6 +41,7 @@ def serialize_rule(rule):
         "name": rule["name"],
         "description": rule.get("description", ""),
         "rule_type": rule["rule_type"],
+        "pattern": rule.get("pattern", ""),
         "threshold": rule["threshold"],
         "window_minutes": rule["window_minutes"],
         "severity": rule["severity"],
@@ -59,7 +60,7 @@ def validate_payload(data, existing=None):
     allowed = {
         "name", "description", "rule_type", "threshold",
         "window_minutes", "severity", "service",
-        "enabled", "cooldown_minutes",
+        "enabled", "cooldown_minutes", "pattern",
     }
 
     unknown = set(data) - allowed
@@ -78,6 +79,7 @@ def validate_payload(data, existing=None):
         "service": "",
         "enabled": False,
         "cooldown_minutes": 15,
+        "pattern": "",
     }
 
     if existing:
@@ -106,7 +108,7 @@ def validate_payload(data, existing=None):
     if len(values["service"]) > 120:
         raise ValueError("Nom du service trop long.")
 
-    if values["rule_type"] not in RULE_TYPES:
+    if values["rule_type"] not in (set(RULE_TYPES) | {"regex", "silence"}):
         raise ValueError("Type de règle non pris en charge.")
 
     if values["severity"] not in SEVERITIES:
@@ -138,6 +140,18 @@ def validate_payload(data, existing=None):
         and not float(values["threshold"]).is_integer()
     ):
         raise ValueError("Un nombre d'erreurs doit être entier.")
+
+
+    if not isinstance(values["pattern"], str):
+        raise ValueError("Le motif doit etre un texte.")
+
+    values["pattern"] = values["pattern"].strip()
+
+    if len(values["pattern"]) > 120:
+        raise ValueError("Motif trop long.")
+
+    if values["rule_type"] == "regex" and not values["pattern"]:
+        raise ValueError("Motif Regex obligatoire.")
 
     return values
 

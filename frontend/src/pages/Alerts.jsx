@@ -9,6 +9,7 @@ const INITIAL_FORM = {
   description: "",
   rule_type: "response_time",
   threshold: "3000",
+  pattern: "",
   window_minutes: "5",
   severity: "high",
   service: "",
@@ -148,6 +149,7 @@ export default function Alerts() {
       description: rule.description || "",
       rule_type: rule.rule_type,
       threshold: String(rule.threshold),
+      pattern: rule.pattern || "",
       window_minutes: String(rule.window_minutes),
       severity: rule.severity,
       service: rule.service || "",
@@ -507,8 +509,25 @@ export default function Alerts() {
                 >
                   <option value="response_time">Temps de réponse</option>
                   <option value="error_count">Nombre d'erreurs</option>
+                  <option value="regex">Motif Regex</option>
+                  <option value="silence">Absence de logs</option>
                 </select>
               </label>
+
+              {form.rule_type === "regex" && (
+                <label>
+                  Motif Regex (syntaxe Lucene)
+                  <input
+                    required
+                    maxLength={120}
+                    value={form.pattern}
+                    onChange={event =>
+                      updateForm("pattern", event.target.value)
+                    }
+                    placeholder="Timeout|ConnectionError"
+                  />
+                </label>
+              )}
 
               <div className="alerts-form-grid">
                 <label>
@@ -633,8 +652,12 @@ export default function Alerts() {
                     <div className="alerts-rule-meta">
                       <span>
                         {rule.rule_type === "response_time"
-                          ? `Temps de réponse > ${rule.threshold} ms`
-                          : `Au moins ${rule.threshold} erreur(s)`}
+                          ? `Temps de reponse > ${rule.threshold} ms`
+                          : rule.rule_type === "error_count"
+                          ? `Au moins ${rule.threshold} erreur(s)`
+                          : rule.rule_type === "regex"
+                          ? `Regex : ${rule.pattern}`
+                          : "Absence de logs"}
                       </span>
                       <span>{rule.window_minutes} min</span>
                       <span>Service : {rule.service || "Tous"}</span>
