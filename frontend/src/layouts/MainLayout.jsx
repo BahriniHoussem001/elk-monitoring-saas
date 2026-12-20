@@ -11,13 +11,16 @@ import {
 
 import "./MainLayout.css";
 
+
 const menuItems = [
   { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
   { label: "Logs Explorer", path: "/logs", icon: FileSearch },
   { label: "Import Logs", path: "/import", icon: Upload },
   { label: "Search History", path: "/history", icon: History },
   { label: "Alerts", path: "/alerts", icon: Bell },
+  { label: "Anomalies ML", path: "/anomalies", icon: FileSearch },
 ];
+
 
 function MainLayout() {
   return (

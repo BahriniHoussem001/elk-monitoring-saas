@@ -10,6 +10,7 @@ from app.routes.uploads import uploads_bp
 from app.routes.search import search_bp
 from app.services.mongo_service import close_mongo_connection
 from app.routes.dashboard import dashboard_bp
+from app.routes.anomalies import anomalies_bp
 
 
 
@@ -28,4 +29,5 @@ def create_app():
     
 
     api.register_blueprint(alerts_bp)
+    app.register_blueprint(anomalies_bp)
     return app

@@ -8,6 +8,7 @@ import ImportLogs from "./pages/ImportLogs";
 import SearchHistory from "./pages/SearchHistory";
 import LogDetails from "./pages/LogDetails";
 import Alerts from "./pages/Alerts";
+import Anomalies from "./pages/Anomalies";
 
 function App() {
   return (
@@ -21,6 +22,7 @@ function App() {
           <Route path="/history" element={<SearchHistory />} />
           <Route path="/logs/:id" element={<LogDetails />} />
           <Route path="/alerts" element={<Alerts />} />
+          <Route path="/anomalies" element={<Anomalies />} />
         </Route>
       </Routes>
     </BrowserRouter>
