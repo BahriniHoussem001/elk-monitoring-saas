@@ -18,7 +18,7 @@ const menuItems = [
   { label: "Import Logs", path: "/import", icon: Upload },
   { label: "Search History", path: "/history", icon: History },
   { label: "Alerts", path: "/alerts", icon: Bell },
-  { label: "Anomalies ML", path: "/anomalies", icon: FileSearch },
+  { label: "Analyse des anomalies", path: "/anomalies", icon: FileSearch },
 ];
 
 
