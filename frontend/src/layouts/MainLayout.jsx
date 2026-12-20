@@ -19,6 +19,7 @@ const menuItems = [
   { label: "Search History", path: "/history", icon: History },
   { label: "Alerts", path: "/alerts", icon: Bell },
   { label: "Analyse des anomalies", path: "/anomalies", icon: FileSearch },
+  { label: "Tableau de bord Kibana", path: "/kibana", icon: LayoutDashboard },
 ];
 
 
