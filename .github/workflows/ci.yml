@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feature/s4-05-ci-cd
+
   pull_request:
     branches:
       - main
@@ -14,6 +15,10 @@ permissions:
   contents: read
 
 jobs:
+
+  # ==========================================
+  # JOB 1 - Tests backend et couverture
+  # ==========================================
   backend-tests:
     name: Backend - Tests et couverture
     runs-on: ubuntu-latest
@@ -34,19 +39,13 @@ jobs:
       - name: Installer les dependances
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt
+          python -m pip install -r requirements-dev.txt
 
       - name: Verifier la syntaxe Python
         run: python -m compileall -q app tests
 
       - name: Executer pytest avec couverture
         run: python -m pytest -q tests --cov=app --cov-report=term-missing --cov-report=html --cov-report=xml --cov-fail-under=71
-          python -m pytest -q tests \
-            --cov=app \
-            --cov-report=term-missing \
-            --cov-report=html \
-            --cov-report=xml
-            --cov-fail-under=71
 
       - name: Enregistrer le rapport de couverture
         if: always()
@@ -58,6 +57,9 @@ jobs:
             backend/coverage.xml
           if-no-files-found: ignore
 
+  # ==========================================
+  # JOB 2 - Build frontend React
+  # ==========================================
   frontend-build:
     name: Frontend - Build React
     runs-on: ubuntu-latest
@@ -86,6 +88,9 @@ jobs:
       - name: Compiler React
         run: npm run build
 
+  # ==========================================
+  # JOB 3 - Validation Docker et Compose
+  # ==========================================
   docker-build:
     name: Docker - Build et Compose
     runs-on: ubuntu-latest
