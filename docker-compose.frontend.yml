@@ -1,0 +1,18 @@
+
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+
+    ports:
+      - "5173:80"
+
+    depends_on:
+      - webapp
+
+    networks:
+      - default
+      - elk-network
+
+    restart: unless-stopped
