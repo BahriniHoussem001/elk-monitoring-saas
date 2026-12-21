@@ -46,10 +46,11 @@ jobs:
             --cov-report=term-missing \
             --cov-report=html \
             --cov-report=xml
+            --cov-fail-under=71
 
       - name: Enregistrer le rapport de couverture
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-coverage
           path: |
